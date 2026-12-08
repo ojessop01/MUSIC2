@@ -467,6 +467,28 @@ static int music_main(int argc, const char *argv[])
 	if (lbase == lmax && !force_shift)
 		cf.insert_value("setup", "no_shift", "yes");
 
+	if (lbase > lmax)
+	{
+		music::elog << "setup/levelmin (" << lbase << ") must not exceed setup/levelmax (" << lmax << ")." << std::endl;
+		throw std::runtime_error("levelmin > levelmax");
+	}
+
+	if (lbaseTF > lmax)
+	{
+		music::elog << "setup/levelmin_TF (" << lbaseTF << ") must not exceed setup/levelmax (" << lmax << ")." << std::endl;
+		throw std::runtime_error("levelmin_TF > levelmax");
+	}
+
+	//... convolution_margin: -1 (use half the grid size) or a positive even number of cells
+	{
+		const int margin = cf.get_value_safe<int>("setup", "convolution_margin", 4);
+		if (margin != -1 && (margin <= 0 || margin % 2 != 0))
+		{
+			music::elog << "setup/convolution_margin must be -1 or a positive even number, got " << margin << "." << std::endl;
+			throw std::runtime_error("Invalid value for setup/convolution_margin");
+		}
+	}
+
 	if (lbaseTF < lbase)
 	{
 		music::ilog << " - WARNING: levelminTF < levelmin. This is not good!" << std::endl
