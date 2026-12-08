@@ -35,42 +35,65 @@ struct point_reader{
             throw std::runtime_error("region_ellipsoid_plugin::read_points_from_file : cannot open point file.");
         }
         
-        int colcount = 0, colcount1 = 0, row = 0;
+        int colcount = 0, row = 0;
         p.clear();
         
-        while( ifs )
+        // Lines may be separated by LF or CRLF, columns by any whitespace (spaces, tabs).
+        // Empty lines, comment lines ('#') and header lines without any number are skipped.
+        std::string line;
+        while( getline(ifs,line) )
         {
-            std::string s;
-            if( !getline(ifs,s) )break;
-            std::stringstream ss(s);
-            colcount1 = 0;
-            while(ss)
-            {
-                if( !getline(ss,s,' ') ) break;
-                if( !isFloat( s ) ) continue;
-                p.push_back( strtod(s.c_str(),NULL) );
-                
-                if( row == 0 )
-                    colcount++;
-                else
-                    colcount1++;
-            }
             ++row;
             
-            if( row>1 && colcount != colcount1 )
-                music::elog.Print("error on line %d of input file",row);
+            std::stringstream ss(line);
+            std::string tok;
+            std::vector<double> vals;
+            int nnonnum = 0;
             
-            //std::cout << std::endl;
+            while( ss >> tok )
+            {
+                if( tok[0] == '#' ) break; // rest of the line is a comment
+                char *endp = NULL;
+                double v = strtod( tok.c_str(), &endp );
+                if( endp == tok.c_str() || *endp != '\0' )
+                    ++nnonnum;
+                else
+                    vals.push_back( v );
+            }
+            
+            if( vals.empty() && (nnonnum == 0 || colcount == 0) )
+                continue; // blank, comment or header line
+            
+            if( nnonnum > 0 )
+            {
+                music::elog.Print("Region point file \'%s\': non-numeric entry on line %d",fname.c_str(),row);
+                throw std::runtime_error("point_reader::read_points_from_file : non-numeric entry in point file.");
+            }
+            
+            if( colcount == 0 )
+                colcount = (int)vals.size();
+            else if( (int)vals.size() != colcount )
+            {
+                music::elog.Print("Region point file \'%s\': line %d has %d columns, expected %d",fname.c_str(),row,(int)vals.size(),colcount);
+                throw std::runtime_error("point_reader::read_points_from_file : inconsistent number of columns in point file.");
+            }
+            
+            p.insert( p.end(), vals.begin(), vals.end() );
+        }
+        
+        if( p.empty() )
+        {
+            music::elog.Print("Region point file \'%s\' does not contain any points",fname.c_str());
+            throw std::runtime_error("point_reader::read_points_from_file : point file is empty.");
         }
         
         music::ilog.Print("region point file appears to contain %d columns",colcount);
         
-        if( p.size()%3 != 0 && p.size()%6 != 0 )
+        if( colcount != 3 && colcount != 6 )
         {
-            music::elog.Print("Region point file \'%s\' does not contain triplets (%d elems)",fname.c_str(),p.size());
-            throw std::runtime_error("region_ellipsoid_plugin::read_points_from_file : file does not contain triplets.");
+            music::elog.Print("Region point file \'%s\' has %d columns, but only 3 (positions) or 6 (positions and velocities) are supported",fname.c_str(),colcount);
+            throw std::runtime_error("point_reader::read_points_from_file : unsupported number of columns in point file.");
         }
-        
         
         double x0[3] = { p[0],p[1],p[2] }, dx;
         
@@ -122,8 +145,6 @@ struct point_reader{
                 }
             }
         }
-        else
-            music::elog.Print("Problem interpreting the region point file \'%s\'", fname.c_str() );
         
         num_columns = colcount;
     }
