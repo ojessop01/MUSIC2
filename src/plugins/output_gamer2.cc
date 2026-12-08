@@ -148,7 +148,7 @@ class gamer2_output_plugin : public output_plugin
         size_t npart = 0;
         for (unsigned ilevel = levelmin_; ilevel <= levelmax_; ++ilevel)
         {
-            std::string temp_fname = "___ic_temp_" + std::to_string(1000 * id_dm_mass + ilevel) + ".bin";
+            std::string temp_fname = "___ic_temp_" + std::to_string(music_run_id()) + "_" + std::to_string(1000 * id_dm_mass + ilevel) + ".bin";
 
             size_t npart_ilevel = copy2outputfile(ofs_par, temp_fname);
 
@@ -165,7 +165,7 @@ class gamer2_output_plugin : public output_plugin
         {
             for (unsigned ilevel = levelmin_; ilevel <= levelmax_; ++ilevel)
             {
-                std::string temp_fname = "___ic_temp_" + std::to_string(1000 * id_dm_pos + 100 * coord + ilevel) + ".bin";
+                std::string temp_fname = "___ic_temp_" + std::to_string(music_run_id()) + "_" + std::to_string(1000 * id_dm_pos + 100 * coord + ilevel) + ".bin";
                 copy2outputfile(ofs_par, temp_fname);
                 remove(temp_fname.c_str());
             }
@@ -176,7 +176,7 @@ class gamer2_output_plugin : public output_plugin
         {
             for (unsigned ilevel = levelmin_; ilevel <= levelmax_; ++ilevel)
             {
-                std::string temp_fname = "___ic_temp_" + std::to_string(1000 * id_dm_vel + 100 * coord + ilevel) + ".bin";
+                std::string temp_fname = "___ic_temp_" + std::to_string(music_run_id()) + "_" + std::to_string(1000 * id_dm_vel + 100 * coord + ilevel) + ".bin";
                 copy2outputfile(ofs_par, temp_fname);
                 remove(temp_fname.c_str());
             }
@@ -197,7 +197,7 @@ class gamer2_output_plugin : public output_plugin
         for (unsigned ilevel = levelmin_; ilevel <= levelmax_; ++ilevel)
         {
             /* output density */
-            std::string temp_fname = "___ic_temp_" + std::to_string(1000 * id_gas_rho + ilevel) + ".bin";
+            std::string temp_fname = "___ic_temp_" + std::to_string(music_run_id()) + "_" + std::to_string(1000 * id_gas_rho + ilevel) + ".bin";
             size_t nmesh_level     = copy2outputfile(ofs_um, temp_fname);
             remove(temp_fname.c_str());
 
@@ -207,7 +207,7 @@ class gamer2_output_plugin : public output_plugin
             /* output velocity */
             for (unsigned coord = 0; coord < 3; ++coord)
             {
-                temp_fname = "___ic_temp_" + std::to_string(1000 * id_gas_vel + 100 * coord + ilevel) + ".bin";
+                temp_fname = "___ic_temp_" + std::to_string(music_run_id()) + "_" + std::to_string(1000 * id_gas_vel + 100 * coord + ilevel) + ".bin";
                 copy2outputfile(ofs_um, temp_fname);
                 remove(temp_fname.c_str());
             }
@@ -405,12 +405,12 @@ class gamer2_output_plugin : public output_plugin
             // write vacuum mesh (floor will be applied in GAMER)
             for (unsigned ilevel = levelmin_; ilevel <= levelmax_; ++ilevel)
             {
-                std::string temp_fname = "___ic_temp_" + std::to_string(1000 * id_gas_rho + ilevel) + ".bin";
+                std::string temp_fname = "___ic_temp_" + std::to_string(music_run_id()) + "_" + std::to_string(1000 * id_gas_rho + ilevel) + ".bin";
                 write2tempfile_grid(temp_fname, gh, ilevel, 0, 0);
 
                 for (int coord = 0; coord < 3; ++coord)
                 {
-                    temp_fname = "___ic_temp_" + std::to_string(1000 * id_gas_vel + 100 * coord + ilevel) + ".bin";
+                    temp_fname = "___ic_temp_" + std::to_string(music_run_id()) + "_" + std::to_string(1000 * id_gas_vel + 100 * coord + ilevel) + ".bin";
                     write2tempfile_grid(temp_fname, gh, ilevel, 0, 0);
                 }
             }
@@ -435,7 +435,7 @@ class gamer2_output_plugin : public output_plugin
             else
                 cmass = omegam_ * rhom * dx3 * music_unit_mass_ / gamer_unit_mass_;
 
-            std::string temp_fname = "___ic_temp_" + std::to_string(1000 * id_dm_mass + ilevel) + ".bin";
+            std::string temp_fname = "___ic_temp_" + std::to_string(music_run_id()) + "_" + std::to_string(1000 * id_dm_mass + ilevel) + ".bin";
 
             write2tempfile_par(temp_fname, gh, ilevel, 0, cmass);
         }
@@ -476,7 +476,7 @@ class gamer2_output_plugin : public output_plugin
                             count++;
                         }
 
-            std::string temp_fname = "___ic_temp_" + std::to_string(1000 * id_dm_pos + 100 * coord + ilevel) + ".bin";
+            std::string temp_fname = "___ic_temp_" + std::to_string(music_run_id()) + "_" + std::to_string(1000 * id_dm_pos + 100 * coord + ilevel) + ".bin";
 
             std::ofstream ofs_temp(temp_fname, std::ios::binary | std::ios::trunc);
             ofs_temp.write((char *)&vdata[0], vdata.size() * sizeof(real_t));
@@ -493,7 +493,7 @@ class gamer2_output_plugin : public output_plugin
 
         for (unsigned ilevel = levelmin_; ilevel <= levelmax_; ++ilevel)
         {
-            std::string temp_fname = "___ic_temp_" + std::to_string(1000 * id_dm_vel + 100 * coord + ilevel) + ".bin";
+            std::string temp_fname = "___ic_temp_" + std::to_string(music_run_id()) + "_" + std::to_string(1000 * id_dm_vel + 100 * coord + ilevel) + ".bin";
 
             // Code velocity is v_code = a * v_peculiar. See Eq. (16) of SCHIVE, TSAI, & CHIUEH (2010)
             real_t a_start = 1.0 / (1.0 + zstart_);
@@ -520,7 +520,7 @@ class gamer2_output_plugin : public output_plugin
 
         for (unsigned ilevel = levelmin_; ilevel <= levelmax_; ++ilevel)
         {
-            std::string temp_fname = "___ic_temp_" + std::to_string(1000 * id_gas_rho + ilevel) + ".bin";
+            std::string temp_fname = "___ic_temp_" + std::to_string(music_run_id()) + "_" + std::to_string(1000 * id_gas_rho + ilevel) + ".bin";
 
             real_t fac = omegab_ / omegam_;
             write2tempfile_grid(temp_fname, gh, ilevel, fac, fac);
@@ -533,7 +533,7 @@ class gamer2_output_plugin : public output_plugin
 
         for (unsigned ilevel = levelmin_; ilevel <= levelmax_; ++ilevel)
         {
-            std::string temp_fname = "___ic_temp_" + std::to_string(1000 * id_gas_vel + 100 * coord + ilevel) + ".bin";
+            std::string temp_fname = "___ic_temp_" + std::to_string(music_run_id()) + "_" + std::to_string(1000 * id_gas_vel + 100 * coord + ilevel) + ".bin";
 
             // Code velocity is v_code = a * v_peculiar. See Eq. (16) of SCHIVE, TSAI, & CHIUEH (2010)
             real_t a_start = 1.0 / (1.0 + zstart_);

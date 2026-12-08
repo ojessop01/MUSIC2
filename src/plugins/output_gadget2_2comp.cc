@@ -253,20 +253,20 @@ protected:
 		char fnx[256], fny[256], fnz[256], fnvx[256], fnvy[256], fnvz[256], fnm[256];
 		char fnbx[256], fnby[256], fnbz[256], fnbvx[256], fnbvy[256], fnbvz[256];
 
-		snprintf(fnx, 256, "___ic_temp_%05d.bin", 100 * id_dm_pos + 0);
-		snprintf(fny, 256, "___ic_temp_%05d.bin", 100 * id_dm_pos + 1);
-		snprintf(fnz, 256, "___ic_temp_%05d.bin", 100 * id_dm_pos + 2);
-		snprintf(fnvx,256,  "___ic_temp_%05d.bin", 100 * id_dm_vel + 0);
-		snprintf(fnvy,256,  "___ic_temp_%05d.bin", 100 * id_dm_vel + 1);
-		snprintf(fnvz,256,  "___ic_temp_%05d.bin", 100 * id_dm_vel + 2);
-		snprintf(fnm, 256, "___ic_temp_%05d.bin", 100 * id_dm_mass);
+		snprintf(fnx, 256, "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_dm_pos + 0);
+		snprintf(fny, 256, "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_dm_pos + 1);
+		snprintf(fnz, 256, "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_dm_pos + 2);
+		snprintf(fnvx,256,  "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_dm_vel + 0);
+		snprintf(fnvy,256,  "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_dm_vel + 1);
+		snprintf(fnvz,256,  "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_dm_vel + 2);
+		snprintf(fnm, 256, "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_dm_mass);
 
-		snprintf(fnbx, 256, "___ic_temp_%05d.bin", 100 * id_gas_pos + 0);
-		snprintf(fnby, 256, "___ic_temp_%05d.bin", 100 * id_gas_pos + 1);
-		snprintf(fnbz, 256, "___ic_temp_%05d.bin", 100 * id_gas_pos + 2);
-		snprintf(fnbvx,256,  "___ic_temp_%05d.bin", 100 * id_gas_vel + 0);
-		snprintf(fnbvy,256,  "___ic_temp_%05d.bin", 100 * id_gas_vel + 1);
-		snprintf(fnbvz,256,  "___ic_temp_%05d.bin", 100 * id_gas_vel + 2);
+		snprintf(fnbx, 256, "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_gas_pos + 0);
+		snprintf(fnby, 256, "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_gas_pos + 1);
+		snprintf(fnbz, 256, "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_gas_pos + 2);
+		snprintf(fnbvx,256,  "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_gas_vel + 0);
+		snprintf(fnbvy,256,  "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_gas_vel + 1);
+		snprintf(fnbvz,256,  "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_gas_vel + 2);
 
 		pistream iffs1, iffs2, iffs3;
 
@@ -833,7 +833,7 @@ public:
 			temp_dat.reserve(block_buf_size_);
 
 			char temp_fname[256];
-			snprintf(temp_fname, 256,  "___ic_temp_%05d.bin", 100 * id_dm_mass);
+			snprintf(temp_fname, 256,  "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_dm_mass);
 			std::ofstream ofs_temp(temp_fname, std::ios::binary | std::ios::trunc);
 
 			unsigned long long blksize = sizeof(T_store) * npcoarse;
@@ -939,7 +939,7 @@ public:
 		double xfac = header_.BoxSize;
 
 		char temp_fname[256];
-		snprintf(temp_fname, 256,  "___ic_temp_%05d.bin", 100 * id_dm_pos + coord);
+		snprintf(temp_fname, 256,  "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_dm_pos + coord);
 		std::ofstream ofs_temp(temp_fname, std::ios::binary | std::ios::trunc);
 
 		//... if baryons are present, then stagger the two fields
@@ -1145,7 +1145,7 @@ public:
 		unsigned long long blksize;
 
 		char temp_fname[256];
-		snprintf(temp_fname, 256,  "___ic_temp_%05d.bin", 100 * id_dm_vel + coord);
+		snprintf(temp_fname, 256,  "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_dm_vel + coord);
 		std::ofstream ofs_temp(temp_fname, std::ios::binary | std::ios::trunc);
 
 		if (!do_glass_)
@@ -1297,7 +1297,7 @@ public:
 		unsigned nwritten = 0;
 
 		char temp_fname[256];
-		snprintf(temp_fname, 256,  "___ic_temp_%05d.bin", 100 * id_gas_vel + coord);
+		snprintf(temp_fname, 256,  "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_gas_vel + coord);
 		std::ofstream ofs_temp(temp_fname, std::ios::binary | std::ios::trunc);
 
 		unsigned long long blksize;
@@ -1465,7 +1465,7 @@ public:
 		temp_data.reserve(block_buf_size_);
 
 		char temp_fname[256];
-		snprintf(temp_fname, 256,  "___ic_temp_%05d.bin", 100 * id_gas_pos + coord);
+		snprintf(temp_fname, 256,  "___ic_temp_%ld_%05d.bin", music_run_id(), 100 * id_gas_pos + coord);
 		std::ofstream ofs_temp(temp_fname, std::ios::binary | std::ios::trunc);
 
 		unsigned long long blksize;
