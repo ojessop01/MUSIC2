@@ -20,11 +20,21 @@ class generic_output_plugin : public output_plugin
 protected:
 	
 	using output_plugin::cf_;
+	bool bnbnd_written_ = false;
 		
+	//! writes one level grid including its nb ghost cells on each side, i.e. a dataset of shape
+	//! (n0+2*nb, n1+2*nb, n2+2*nb) in C order (x slowest), whose element [nb,nb,nb] is the first interior cell
 	template< typename Tt >
 	void write2HDF5( std::string fname, std::string dname, const MeshvarBnd<Tt>& data )
 	{
 		int n0 = data.size(0), n1 = data.size(1), n2 = data.size(2), nb = data.m_nbnd;
+
+		// the number of ghost cells is the same for all grids of the hierarchy; record it once in the header
+		if( !bnbnd_written_ )
+		{
+			HDFWriteGroupAttribute(fname_, "header", "nbnd", nb );
+			bnbnd_written_ = true;
+		}
 		std::vector<Tt> vdata;
 		vdata.reserve((unsigned)(n0+2*nb)*(n1+2*nb)*(n2+2*nb));
 		for(int i=-nb; i<n0+nb; ++i )
@@ -55,6 +65,11 @@ public:
 		
 		HDFWriteGroupAttribute(fname_, "header", "levelmin", levelmin_ );
 		HDFWriteGroupAttribute(fname_, "header", "levelmax", levelmax_ );
+		HDFWriteGroupAttribute(fname_, "header", "layout", std::string(
+			"Datasets level_LLL_<field> hold the grid of level LLL (all levels 0..levelmax) including nbnd ghost cells "
+			"on each side: shape (n_x+2*nbnd, n_y+2*nbnd, n_z+2*nbnd), C order (x slowest), the first interior cell is "
+			"element [nbnd,nbnd,nbnd]. grid_len_* are the interior sizes n_* and grid_off_* the offsets relative to the "
+			"parent grid in parent-grid cells, for levels levelmin..levelmax.") );
 	}
 	
 	~generic_output_plugin()
