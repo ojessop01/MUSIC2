@@ -79,9 +79,7 @@ protected:
 
 		for (unsigned i = 0; i < n3; ++i)
 		{
-
-			data.clear();
-
+			// (every element of data is overwritten below, no need to reset it)
 			for (unsigned j = 0; j < n2; ++j)
 				for (unsigned k = 0; k < n1; ++k)
 					data[j * n1 + k] = (*gh.get_grid(ilevel))(k, j, i) * fac;
@@ -363,7 +361,8 @@ protected:
 		ofst << "&REFINE_PARAMS\n"
 				 << "m_refine=" << gh.levelmax() - gh.levelmin() + 1 + naddref << "*8.,\n";
 
-		if (bhavehydro_)
+		// the passive variable used for refinement is only written (ic_pvar_*, see write_refinement_mask) for zoom ICs
+		if (bhavehydro_ && gh.levelmin() != gh.levelmax() && passive_variable_value_ > 0.0f)
 			ofst << "ivar_refine=" << 5 + passive_variable_index_ << "\n"
 					 << "var_cut_refine=" << passive_variable_value_ * 0.01 << "\n";
 		else
