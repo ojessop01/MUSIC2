@@ -660,14 +660,15 @@ protected:
 		for( unsigned ifile=0; ifile<nfiles_; ++ifile )
         {
                         
+			std::string this_fname = fname_;
 			if( nfiles_ > 1 )
 			{
 				char ffname[256];
 				snprintf(ffname,256,"%s.%d",fname_.c_str(), ifile);
-				ofs_.open(ffname, std::ios::binary|std::ios::trunc );
-			}else{
-				ofs_.open(fname_.c_str(), std::ios::binary|std::ios::trunc );
+				this_fname = ffname;
 			}
+			ofs_.open(this_fname.c_str(), std::ios::binary|std::ios::trunc );
+			check_output_stream( ofs_, this_fname );
 			
             
 			size_t np_this_file = nftype1_per_file[ifile] + nftype2_per_file[ifile] + nftype5_per_file[ifile];
@@ -888,6 +889,7 @@ protected:
 			
 			ofs_.flush();
 			ofs_.close();
+			check_output_stream( ofs_, this_fname );
 			
             wrote_p += nftype1_per_file[ifile] + nftype2_per_file[ifile] + nftype5_per_file[ifile];
 		}
@@ -1250,6 +1252,8 @@ public:
                 music::elog.Print("I/O error while writing temporary file for masses");
                 throw std::runtime_error("I/O error while writing temporary file for masses");
             }
+            ofs_temp.close();
+            check_output_stream(ofs_temp, temp_fname);
         }
         
         
@@ -1314,6 +1318,8 @@ public:
                 music::elog.Print("I/O error while writing temporary file for connectivities");
                 throw std::runtime_error("I/O error while writing temporary file for connectivities");
             }
+            ofs_temp.close();
+            check_output_stream(ofs_temp, temp_fname);
         }
         
         // write all particle levels
@@ -1360,6 +1366,8 @@ public:
                 music::elog.Print("I/O error while writing temporary file for masses");
                 throw std::runtime_error("I/O error while writing temporary file for masses");
             }
+            ofs_temp.close();
+            check_output_stream(ofs_temp, temp_fname);
         }
         
         // write all particle lagrange_ids
@@ -1406,6 +1414,8 @@ public:
                 music::elog.Print("I/O error while writing temporary file for masses");
                 throw std::runtime_error("I/O error while writing temporary file for masses");
             }
+            ofs_temp.close();
+            check_output_stream(ofs_temp, temp_fname);
         }
         
 	}
@@ -1470,6 +1480,8 @@ public:
                 music::elog.Print("I/O error while writing temporary file for masses");
                 throw std::runtime_error("I/O error while writing temporary file for masses");
             }
+            ofs_temp.close();
+            check_output_stream(ofs_temp, temp_fname);
         }
 	}
 	
@@ -1539,6 +1551,7 @@ public:
         }
         
         ofs_temp.close();
+        check_output_stream(ofs_temp, temp_fname);
 	}
 	
 	void write_dm_density( const grid_hierarchy& gh )
