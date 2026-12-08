@@ -374,7 +374,7 @@ void output_system_info()
 
 region_generator_plugin *the_region_generator;
 
-int main(int argc, const char *argv[])
+static int music_main(int argc, const char *argv[])
 {
 	const unsigned nbnd = 4;
 
@@ -403,7 +403,7 @@ int main(int argc, const char *argv[])
 		print_output_plugins();
 
 		std::cerr << "\n In order to run, you need to specify a parameter file!\n\n";
-		exit(0);
+		return 1;
 	}
 
 	//------------------------------------------------------------------------------
@@ -1391,6 +1391,9 @@ int main(int argc, const char *argv[])
 		std::cerr << " - " << excp.what() << std::endl;
 		std::cerr << " - A fatal error occured. We need to exit...\n";
 		bfatal = true;
+
+		// the output is incomplete: do not finalize it, but release the plugin
+		try { delete the_output_plugin; } catch (...) {}
 	}
 
 	music::ilog << "===============================================================================" << std::endl;
@@ -1414,6 +1417,15 @@ int main(int argc, const char *argv[])
 	//------------------------------------------------------------------------------
 	//... we are done !
 	//------------------------------------------------------------------------------
+	if (bfatal)
+	{
+		music::ilog << " - Run FAILED: any output written by this run is incomplete and must not be used." << std::endl << std::endl;
+		ltime = time(NULL);
+		music::ulog.Print("Run FAILED on %s", asctime(localtime(&ltime)));
+		cf.dump_to_log();
+		return 1;
+	}
+
 	music::ilog << " - Done!" << std::endl << std::endl;
 
 	ltime = time(NULL);
@@ -1423,4 +1435,24 @@ int main(int argc, const char *argv[])
 	cf.dump_to_log();
 
 	return 0;
+}
+
+int main(int argc, const char *argv[])
+{
+	try
+	{
+		return music_main(argc, argv);
+	}
+	catch (std::exception &excp)
+	{
+		music::elog.Print("Fatal error occured. Code will exit:");
+		music::elog.Print("Exception: %s", excp.what());
+		std::cerr << " - " << excp.what() << std::endl;
+		std::cerr << " - A fatal error occured. We need to exit...\n";
+	}
+	catch (...)
+	{
+		std::cerr << " - A fatal error of unknown type occured. We need to exit...\n";
+	}
+	return 1;
 }
