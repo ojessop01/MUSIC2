@@ -20,6 +20,12 @@ public:
       ncubes_;    //!< number of random number cubes to cover the full mesh
   long baseseed_; //!< base seed from which cube seeds are computed
 
+  //! [random]/seed_hash: if true, the cube seeds of a level start at a hash of base seed and level
+  inline static bool seed_hash_ = false;
+
+  //! seed of the first random number cube of a level of resolution res, cube icube gets this + icube
+  static long first_cube_seed(long baseseed, unsigned res);
+
 protected:
   //! vector of 3D meshes (the random number cubes) with random numbers
   std::vector<Meshvar<T> *> rnums_;

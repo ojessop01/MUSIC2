@@ -1,6 +1,7 @@
 
 #include <array>
 #include <complex>
+#include <cstdint>
 #include <set>
 
 #include <gsl/gsl_rng.h>
@@ -699,6 +700,24 @@ void music_wnoise_generator<T>::register_cube(int i, int j, int k)
 }
 
 template <typename T>
+long music_wnoise_generator<T>::first_cube_seed(long baseseed, unsigned res)
+{
+  if (!seed_hash_)
+    return baseseed;
+
+  //... 32 bit hash of seed and level (mt19937 uses only the low 32 bits of a seed),
+  //... using the SplitMix64 finaliser
+  int level = 0;
+  while ((1u << level) < res)
+    ++level;
+
+  uint64_t z = uint64_t(baseseed) + 0x9E3779B97F4A7C15ull * uint64_t(level + 1);
+  z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+  return long((z ^ (z >> 31)) & 0xffffffffull);
+}
+
+template <typename T>
 double music_wnoise_generator<T>::fill_cube(int i, int j, int k)
 {
 
@@ -709,7 +728,7 @@ double music_wnoise_generator<T>::fill_cube(int i, int j, int k)
   k = (k + ncubes_) % ncubes_;
 
   size_t icube = ((size_t)i * ncubes_ + (size_t)j) * ncubes_ + (size_t)k;
-  long cubeseed = baseseed_ + icube; //... each cube gets its unique seed
+  long cubeseed = first_cube_seed(baseseed_, res_) + icube; //... each cube gets its unique seed
 
   gsl_rng_set(RNG, cubeseed);
 
