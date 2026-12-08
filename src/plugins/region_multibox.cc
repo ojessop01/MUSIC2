@@ -66,6 +66,20 @@ private:
         }
         return equal_region;
     }
+    //periodic wrap of a coordinate into [0,1) and conversion to a cell index in [0,res)
+    static unsigned cell_index(double x, unsigned res)
+    {
+        x -= std::floor(x);
+        unsigned i = (unsigned)(x*res);
+        return (i >= res) ? res-1 : i;
+    }
+
+    //periodic neighbour of cell index i with offset d
+    static unsigned wrap_cell(unsigned i, int d, unsigned res)
+    {
+        return (unsigned)(((int)i + d + (int)res) % (int)res);
+    }
+
     //This function takes the grid, a vector of doubles containing the particle
     //coordinates, and sets each particle-containing gridcell to levelmax_.
     void deposit_particles(std::vector<double> pp, unsigned res)
@@ -74,11 +88,11 @@ private:
         std::vector<double>::iterator cp = pp.begin();
         while(cp != pp.end())
         {
-            i = (*(cp))*res;
+            i = cell_index(*(cp), res);
             cp++;
-            j = (*(cp))*res;
+            j = cell_index(*(cp), res);
             cp++;
-            k = (*(cp))*res;
+            k = cell_index(*(cp), res);
             cp++;
             refgrid[i][j][k] = levelmax_;
         }
@@ -100,9 +114,9 @@ private:
                 {
                     for(int k=-1; k<2; k++)
                     {
-                        if(refgrid[cp->x+i][cp->y+j][cp->z+k] == levelmin_)
+                        if(refgrid[wrap_cell(cp->x,i,res)][wrap_cell(cp->y,j,res)][wrap_cell(cp->z,k,res)] == levelmin_)
                         {
-                            refgrid[cp->x+i][cp->y+j][cp->z+k] = levelmax_;
+                            refgrid[wrap_cell(cp->x,i,res)][wrap_cell(cp->y,j,res)][wrap_cell(cp->z,k,res)] = levelmax_;
                         }
                     }
                 }
@@ -119,9 +133,9 @@ private:
                     {
                         for(int k=-1; k<2; k++)
                         {
-                            if(refgrid[cp->x+i][cp->y+j][cp->z+k] == levelmin_)
+                            if(refgrid[wrap_cell(cp->x,i,res)][wrap_cell(cp->y,j,res)][wrap_cell(cp->z,k,res)] == levelmin_)
                             {
-                                refgrid[cp->x+i][cp->y+j][cp->z+k] = curlevel-1;
+                                refgrid[wrap_cell(cp->x,i,res)][wrap_cell(cp->y,j,res)][wrap_cell(cp->z,k,res)] = curlevel-1;
                             }
                         }
                     }
@@ -165,7 +179,8 @@ public:
         build_refgrid();
         music::ilog.Print("Built Multigrid");
         get_center(cen);
-        dump_grid();
+        if( cf.get_value_safe<bool>("setup", "region_dump_grid", false) )
+            dump_grid();
     }
     
     
@@ -180,36 +195,50 @@ public:
             return;
         }
         region myres = where(level);
-        std::vector<coord>::iterator cp = myres.begin();
-        while (cp != myres.end())
+        if (myres.empty())
+            return;
+        //the region may wrap around the periodic box: measure the extent of the cells
+        //relative to the first cell, using the minimum image
+        const int ires = (int)res;
+        const coord c0 = myres[0];
+        const int anchor[3] = { (int)c0.x, (int)c0.y, (int)c0.z };
+        int lo[3] = {0,0,0}, hi[3] = {0,0,0};
+        for (std::vector<coord>::const_iterator cp = myres.begin(); cp != myres.end(); ++cp)
         {
-            //Check left side
-            if (float(cp->x)/res < left[0])
-                left[0] = float(cp->x)/res;
-            if (float(cp->y)/res < left[1])
-                left[1] = float(cp->y)/res;
-            if (float(cp->z)/res < left[2])
-                left[2] = float(cp->z)/res;
-            //Check right side
-            if (float(cp->x)/res > right[0])
-                right[0] = float(cp->x)/res;
-            if (float(cp->y)/res > right[1])
-                right[1] = float(cp->y)/res;
-            if (float(cp->z)/res > right[2])
-                right[2] = float(cp->z)/res;
-            cp++;
+            const int c[3] = { (int)cp->x, (int)cp->y, (int)cp->z };
+            for (int d=0; d<3; ++d)
+            {
+                int off = c[d] - anchor[d];
+                if (off >= ires/2) off -= ires;
+                else if (off < -ires/2) off += ires;
+                lo[d] = std::min(lo[d], off);
+                hi[d] = std::max(hi[d], off);
+            }
+        }
+        for (int d=0; d<3; ++d)
+        {
+            double l = double(anchor[d] + lo[d]) / res;
+            double r = double(anchor[d] + hi[d] + 1) / res; //upper edge of the last cell
+            if (l < 0.0) { l += 1.0; r += 1.0; }
+            left[d] = l;
+            right[d] = r;
         }
     }
     void dump_grid()
     {
         FILE * gridfile = fopen("griddump.dat", "w");
+        if (gridfile == NULL)
+        {
+            music::wlog.Print("region=multibox: cannot open griddump.dat for writing, skipping grid dump");
+            return;
+        }
         for(unsigned i=0;i<res;i++)
         {
             for(unsigned j=0; j<res; j++)
             {
                 for(unsigned k=0;k<res;k++)
                 {
-                    fprintf(gridfile, "%03d %03d %03d %1d\n", i-int(res*cen[0]),j-int(res*cen[1]),k-int(res*cen[2]), refgrid[i][j][k]);
+                    fprintf(gridfile, "%03d %03d %03d %1d\n", int(i)-int(res*cen[0]),int(j)-int(res*cen[1]),int(k)-int(res*cen[2]), refgrid[i][j][k]);
                 }
             }
         }
@@ -223,11 +252,8 @@ public:
   
     bool query_point( const vec3_t& x, int level ) const
     {
-        for(int i=0; i<3; ++i)
-        {
-            if(x[i] >= 1.0 || x[i] <= 0.0) return false;
-        }
-        return (level <= int(refgrid[(x[0])*res][(x[1])*res][(x[2])*res]));
+        //periodic box: wrap the query point into [0,1)
+        return (level <= int(refgrid[cell_index(x[0],res)][cell_index(x[1],res)][cell_index(x[2],res)]));
     }
     
     bool is_grid_dim_forced( index3_t& ndims ) const
@@ -243,6 +269,7 @@ public:
         {
             xc[i] += xc2[i];
             xc[i] *= 0.5;
+            xc[i] -= std::floor(xc[i]);
         }
     }
 
