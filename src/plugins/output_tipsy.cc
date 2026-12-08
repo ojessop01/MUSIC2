@@ -393,15 +393,8 @@ protected:
 
 		std::vector<T_store> adata3;
 		adata3.reserve(3 * block_buf_size_);
-		T_store *tmp1, *tmp2, *tmp3, *tmp4, *tmp5, *tmp6, *tmp7;
-
-		tmp1 = new T_store[block_buf_size_];
-		tmp2 = new T_store[block_buf_size_];
-		tmp3 = new T_store[block_buf_size_];
-		tmp4 = new T_store[block_buf_size_];
-		tmp5 = new T_store[block_buf_size_];
-		tmp6 = new T_store[block_buf_size_];
-		tmp7 = new T_store[block_buf_size_];
+		std::vector<T_store> tmp1(block_buf_size_), tmp2(block_buf_size_), tmp3(block_buf_size_), tmp4(block_buf_size_),
+				tmp5(block_buf_size_), tmp6(block_buf_size_), tmp7(block_buf_size_);
 
 		T_store zero = (T_store)0.0;
 
@@ -420,8 +413,6 @@ protected:
 
 				xdrstdio_create(&xdrs, fp_, XDR_ENCODE);
 				convert_header_XDR(&xdrs, &header_);
-
-				std::vector<T_store> dump_store(9 * block_buf_size_, (T_store)0.0);
 			}
 
 			//... sph particles ..................................................
@@ -701,6 +692,7 @@ public:
 		header_.nstar = 0;
 		header_.ndim = 3;
 		header_.time = astart_;
+		header_.pad = 0;
 
 		//... write data for dark matter......
 		size_t nptot = header_.ndark;
