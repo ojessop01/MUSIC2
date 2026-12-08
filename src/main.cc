@@ -431,7 +431,24 @@ int main(int argc, const char *argv[])
 	//... init multi-threading
 	//------------------------------------------------------------------------------
 	CONFIG::FFTW_threads_ok = FFTW_API(init_threads)();
-	CONFIG::num_threads = cf.get_value_safe<unsigned>("execution", "NumThreads",std::thread::hardware_concurrency());
+	if (cf.contains_key("execution", "NumThreads"))
+	{
+		const int nthreads = cf.get_value<int>("execution", "NumThreads");
+		if (nthreads < 1)
+		{
+			music::elog << "execution/NumThreads must be >= 1, got " << nthreads << std::endl;
+			throw std::runtime_error("Invalid value for execution/NumThreads");
+		}
+		CONFIG::num_threads = nthreads;
+		omp_set_num_threads(nthreads);
+	}
+	else
+		CONFIG::num_threads = omp_get_max_threads();
+
+	if (cf.contains_section("constraints"))
+	{
+		music::wlog << "The [constraints] section is ignored: constrained realisations are not supported." << std::endl;
+	}
 
 	music::ilog << "-------------------------------------------------------------------------------" << std::endl;
 	output_system_info();
