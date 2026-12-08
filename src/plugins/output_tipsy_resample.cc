@@ -679,6 +679,16 @@ public:
 
         // if we want to resample, set to resolution set by user
         if( bresample_ ){
+            // the resampled particles fill the whole bounding box of the finest grid, which is only
+            // consistent if the region is that box (region=box); for other region shapes coarser
+            // particles would overlap with them
+            const size_t nfinegrid = (size_t)gh.get_grid (gh.levelmax ())->size (0) * gh.get_grid (gh.levelmax ())->size (1) * gh.get_grid (gh.levelmax ())->size (2);
+            if( npfine != nfinegrid )
+            {
+                music::elog.Print("TIPSY : resampling (tipsy_resfine) needs region=box, but only %ld of %ld finest-level cells are inside the region", npfine, nfinegrid);
+                throw std::runtime_error("tipsy_resfine (resampling) only works with region=box");
+            }
+
             size_t npfine_r =  np_resample_ * np_resample_ * np_resample_;
             mass_ratio = (double)npfine / (double)npfine_r;
             npfine = npfine_r;
@@ -757,7 +767,7 @@ public:
                 for (unsigned i = 0; i < gh.get_grid (ilevel)->size (0); ++i)
                     for (unsigned j = 0; j < gh.get_grid (ilevel)->size (1); ++j)
                         for (unsigned k = 0; k < gh.get_grid (ilevel)->size (2); ++k)
-                            if (!gh.is_refined (ilevel, i, j, k))
+                            if (gh.is_in_mask (ilevel, i, j, k) && !gh.is_refined (ilevel, i, j, k))
                             {
 			      if (temp_dat.size () < block_buf_size_)
                                     temp_dat.push_back (pmass);
@@ -828,6 +838,10 @@ public:
                 for (unsigned j = 0; j < ny; ++j)
                     for (unsigned k = 0; k < nz; ++k)
                     {
+                        // without resampling there is one gas particle per finest-level cell in the region mask
+                        if (!bresample_ && !gh.is_in_mask (ilevel, i, j, k))
+                            continue;
+                        
                         if (temp_dat.size () < block_buf_size_)
                             temp_dat.push_back (pmass);
                         else
@@ -1001,7 +1015,7 @@ public:
             for (unsigned i = 0; i < gh.get_grid (ilevel)->size (0); ++i)
                 for (unsigned j = 0; j < gh.get_grid (ilevel)->size (1); ++j)
                     for (unsigned k = 0; k < gh.get_grid (ilevel)->size (2); ++k)
-                        if (!gh.is_refined (ilevel, i, j, k))
+                        if (gh.is_in_mask (ilevel, i, j, k) && !gh.is_refined (ilevel, i, j, k))
                         {
                             if( ilevel==(int)gh.levelmax() && bresample_ )
                                 continue;
@@ -1106,7 +1120,7 @@ public:
             for (unsigned i = 0; i < gh.get_grid (ilevel)->size (0); ++i)
                 for (unsigned j = 0; j < gh.get_grid (ilevel)->size (1); ++j)
                     for (unsigned k = 0; k < gh.get_grid (ilevel)->size (2); ++k)
-                        if (!gh.is_refined (ilevel, i, j, k))
+                        if (gh.is_in_mask (ilevel, i, j, k) && !gh.is_refined (ilevel, i, j, k))
                         {
                             if( ilevel==(int)gh.levelmax() && bresample_ )
                                 continue;
@@ -1214,7 +1228,7 @@ public:
             for (unsigned i = 0; i < gh.get_grid (ilevel)->size (0); ++i)
                 for (unsigned j = 0; j < gh.get_grid (ilevel)->size (1); ++j)
                     for (unsigned k = 0; k < gh.get_grid (ilevel)->size (2); ++k)
-                        if (!gh.is_refined (ilevel, i, j, k))
+                        if (gh.is_in_mask (ilevel, i, j, k) && !gh.is_refined (ilevel, i, j, k))
                         {
                             
                             if( ilevel==(int)gh.levelmax() && bresample_ )
@@ -1321,7 +1335,7 @@ public:
             for (unsigned i = 0; i < gh.get_grid (ilevel)->size (0); ++i)
                 for (unsigned j = 0; j < gh.get_grid (ilevel)->size (1); ++j)
                     for (unsigned k = 0; k < gh.get_grid (ilevel)->size (2); ++k)
-                        if (!gh.is_refined (ilevel, i, j, k))
+                        if (gh.is_in_mask (ilevel, i, j, k) && !gh.is_refined (ilevel, i, j, k))
                         {
                           
                           if( ilevel==(int)gh.levelmax() && bresample_ )
