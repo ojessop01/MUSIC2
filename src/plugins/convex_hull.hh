@@ -25,6 +25,16 @@
  * (https://cs.uwaterloo.ca/~tmchan)
  */
 
+// The gift-wrapping below relies on exact floating-point identities of the turn/orient
+// predicates, e.g. turn(p,q,r) == -turn(p,r,q) and turn(p,r,r) == 0. If the compiler contracts
+// a*b-c*d into a fused multiply-add (GCC with -march=native on FMA hardware, clang by default)
+// these no longer hold and the hull becomes garbage (hundreds of times too large, or endless
+// recursion). Contraction is therefore switched off for this code.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC push_options
+#pragma GCC optimize("fp-contract=off")
+#endif
+
 template< typename real_t >
 struct convex_hull{
     typedef const real_t *cpr_;
@@ -40,11 +50,19 @@ struct convex_hull{
     vec3_t anchor_pt_;
     
     inline double turn( cpr_ p, cpr_ q, cpr_ r ) const
-    {   return (q[0]-p[0])*(r[1]-p[1]) - (r[0]-p[0])*(q[1]-p[1]);   }
+    {
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
+        return (q[0]-p[0])*(r[1]-p[1]) - (r[0]-p[0])*(q[1]-p[1]);
+    }
     
     template< bool islower >
     inline double orient( cpr_ p, cpr_ q, cpr_ r, cpr_ s ) const
     {
+#ifdef __clang__
+#pragma clang fp contract(off)
+#endif
         if( islower )
             return (q[2]-p[2])*turn(p,r,s) - (r[2]-p[2])*turn(p,q,s) + (s[2]-p[2])*turn(p,q,r);
         
@@ -262,8 +280,9 @@ struct convex_hull{
             d += dx[i]*dx[i];
         }
         d = sqrt(d);
+        if( d <= 0.0 ) return; // vertex at the centroid, no outward direction
         for( int i=0; i<3; ++i )
-            v[i] += dr * dx[i];
+            v[i] += dr * dx[i] / d;
     }
     
     void expand( real_t dr )
@@ -353,5 +372,8 @@ struct convex_hull{
     
 };
 
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC pop_options
+#endif
 
 #endif // CONVEX_HULL_HH
