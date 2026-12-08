@@ -106,9 +106,14 @@ protected:
 
     explicit panphasia_descriptor(std::string dstring)
     {
+      // the Fortran routine reads exactly 100 characters
+      char desc[100];
+      memset(desc, 0, 100);
+      memcpy(desc, dstring.c_str(), std::min<size_t>(dstring.size(), 100));
+
       char tmp[100];
       memset(tmp, ' ', 100);
-      parse_descriptor_(dstring.c_str(), &wn_level_base, &i_xorigin_base, &i_yorigin_base, &i_zorigin_base, &i_base,
+      parse_descriptor_(desc, &wn_level_base, &i_xorigin_base, &i_yorigin_base, &i_zorigin_base, &i_base,
                         &i_base_y, &i_base_z, &check_rand, tmp);
       for (int i = 0; i < 100; i++)
         if (tmp[i] == ' ')
@@ -159,6 +164,13 @@ public:
   explicit RNG_panphasia(config_file &cf) : RNG_plugin(cf)
   {
     descriptor_string_ = pcf_->get_value<std::string>("random", "descriptor");
+
+    // the PANPHASIA routines take the descriptor as a string of at most 100 characters
+    if (descriptor_string_.size() > 100)
+    {
+      music::elog.Print("PANPHASIA: descriptor is %d characters long, at most 100 are supported.", (int)descriptor_string_.size());
+      throw std::runtime_error("PANPHASIA descriptor longer than 100 characters");
+    }
 
 #ifdef _OPENMP
     num_threads_ = omp_get_max_threads();
@@ -273,7 +285,11 @@ void RNG_panphasia::fill_grid(int level, DensityGrid<real_t> &R)
   {
     ileft[k] = prefh_->offset_abs(level, k);
     nx[k] = R.size(k);
-    assert(nx[k] % 4 == 0);
+    if (nx[k] % 4 != 0)
+    {
+      music::elog.Print("PANPHASIA: grid size %d of level %d is not a multiple of 4.", nx[k], level);
+      throw std::runtime_error("PANPHASIA: grid size not a multiple of 4");
+    }
     if (level == levelmin_)
     {
       ileft_corner[k] = ileft[k]; // Top level - periodic
@@ -301,6 +317,14 @@ void RNG_panphasia::fill_grid(int level, DensityGrid<real_t> &R)
                          coordinate_system_shift_[k] * (1 << (level - levelmin_final_)) + (1 << level)) %
                         (1 << level);
 
+    // the PANPHASIA cells must start at a MUSIC cell; this holds because the coordinate shift is a
+    // multiple of the shift unit set from the descriptor base (refinement_hierarchy::get_shift_unit)
+    if (((long long)grid_p_ * ileft_corner_m[k]) % grid_m_ != 0)
+    {
+      music::elog.Print("PANPHASIA: level %d grid corner %d is not aligned with the PANPHASIA cells (%d -> %d).",
+                        level, ileft_corner_m[k], grid_m_, grid_p_);
+      throw std::runtime_error("PANPHASIA: grid not aligned with the PANPHASIA cells");
+    }
     ileft_corner_p[k] = grid_p_ * ileft_corner_m[k] / grid_m_;
     nx_m[k] = (ileft_max_expand != 0) ? nx[k] + ileft_max_expand : nx[k];
     if (nx_m[k] % grid_m_ != 0)
@@ -313,8 +337,25 @@ void RNG_panphasia::fill_grid(int level, DensityGrid<real_t> &R)
     }
   }
 
+  // the phase adjustment of the remapping below uses the size of the first dimension only
   if ((nx_m[0] != nx_m[1]) || (nx_m[0] != nx_m[2]))
-    music::elog.Print("Fatal error: non-cubic refinement being requested");
+  {
+    music::elog.Print("PANPHASIA: non-cubic noise grid (%d,%d,%d) on level %d is not supported.", nx_m[0], nx_m[1],
+                      nx_m[2], level);
+    throw std::runtime_error("PANPHASIA: non-cubic noise grid");
+  }
+
+  // the resolution of the PANPHASIA field of this level must be base * 2^n
+  {
+    int ng_level = ngrid_ * (1 << (level - levelmin_));
+    int lextra = (log10((double)ng_level / (double)pdescriptor_->i_base) + 0.001) / log10(2.0);
+    if (ng_level != (1 << lextra) * pdescriptor_->i_base)
+    {
+      music::elog.Print("PANPHASIA: resolution %d of level %d is not the descriptor base %d times a power of 2.",
+                        ng_level, level, pdescriptor_->i_base);
+      throw std::runtime_error("PANPHASIA: resolution not base times a power of 2");
+    }
+  }
 
   inter_grid_phase_adjustment_ = M_PI * (1.0 / (double)nx_m[0] - 1.0 / (double)nxremap[0]);
   // music::ilog.Print("The value of the phase adjustement is %f\n", inter_grid_phase_adjustment_);
@@ -363,7 +404,7 @@ void RNG_panphasia::fill_grid(int level, DensityGrid<real_t> &R)
     int verbosity = (mythread == 0);
     char descriptor[100];
     memset(descriptor, 0, 100);
-    memcpy(descriptor, descriptor_string_.c_str(), descriptor_string_.size());
+    memcpy(descriptor, descriptor_string_.c_str(), std::min<size_t>(descriptor_string_.size(), 100));
 
     if (level == levelmin_)
     {
@@ -377,13 +418,10 @@ void RNG_panphasia::fill_grid(int level, DensityGrid<real_t> &R)
 
       lextra = (log10((double)ng_level / (double)d.i_base) + 0.001) / log10(2.0);
       level_p = d.wn_level_base + lextra;
-      assert(ng_level == (1 << lextra) * d.i_base);
 
       ix_rel[0] = ileft_corner_p[0];
       ix_rel[1] = ileft_corner_p[1];
       ix_rel[2] = ileft_corner_p[2];
-
-      // Code above ignores the coordinate_system_shift_ - but currently this is set to zero //
 
       lstate[mythread].layer_min = 0;
       lstate[mythread].layer_max = level_p;
@@ -556,7 +594,7 @@ void RNG_panphasia::fill_grid(int level, DensityGrid<real_t> &R)
     int verbosity = (mythread == 0);
     char descriptor[100];
     memset(descriptor, 0, 100);
-    memcpy(descriptor, descriptor_string_.c_str(), descriptor_string_.size());
+    memcpy(descriptor, descriptor_string_.c_str(), std::min<size_t>(descriptor_string_.size(), 100));
 
     if (level == levelmin_)
     {
@@ -571,13 +609,9 @@ void RNG_panphasia::fill_grid(int level, DensityGrid<real_t> &R)
       lextra = (log10((double)ng_level / (double)d.i_base) + 0.001) / log10(2.0);
       level_p = d.wn_level_base + lextra;
 
-      assert(ng_level == (1 << lextra) * d.i_base);
-
       ix_rel[0] = ileft_corner_p[0];
       ix_rel[1] = ileft_corner_p[1];
       ix_rel[2] = ileft_corner_p[2];
-
-      // Code above ignores the coordinate_system_shift_ - but currently this is set to zero //
 
       lstate[mythread].layer_min = 0;
       lstate[mythread].layer_max = level_p;
