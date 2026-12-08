@@ -545,7 +545,7 @@ class cart_output_plugin : public output_plugin
 		{
 			make_output_directory( fname_ );
 
-			do_baryons_ = cf.get_value<bool>("setup","baryons");
+			do_baryons_ = cf.get_value_safe<bool>("setup","baryons",false);
 			hsize_ = 533; // dm & hydro run (omega_b is included in header -- 529 for oldstyle)
 
 			omegab_  = cf.get_value<double>("cosmology","Omega_b");
