@@ -63,6 +63,9 @@ namespace cosmology
             return it->second;
         }
 
+        //! returns true if the parameter exists in the internal list
+        bool contains(const std::string &key) const { return pmap_.find(key) != pmap_.end(); }
+
         //! set routine for cosmological parameter key-value pairs
         void set(const std::string &key, const double value)
         {
