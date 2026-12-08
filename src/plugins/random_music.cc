@@ -121,6 +121,16 @@ bool RNG_music::is_number(const std::string &s)
   return true;
 }
 
+//! throws if opening, writing or reading a white noise file failed
+static void check_wnoise_io(bool ok, const char *fname, const char *what)
+{
+  if (!ok)
+  {
+    music::elog.Print("Error %s white noise file \'%s\'.", what, fname);
+    throw std::runtime_error(std::string("Error ") + what + " white noise file " + fname);
+  }
+}
+
 void RNG_music::parse_random_parameters(void)
 {
   //... parse random number options
@@ -420,6 +430,7 @@ void RNG_music::store_rnd(int ilevel, rng *prng)
       music::ulog.Print("Storing white noise field in file \'%s\'...", fname);
 
       std::ofstream ofs(fname, std::ios::binary | std::ios::trunc);
+      check_wnoise_io(!ofs.fail(), fname, "opening");
 
       ofs.write(reinterpret_cast<char *>(&N), sizeof(unsigned));
       ofs.write(reinterpret_cast<char *>(&N), sizeof(unsigned));
@@ -436,6 +447,7 @@ void RNG_music::store_rnd(int ilevel, rng *prng)
         ofs.write(reinterpret_cast<char *>(&data[0]), N * N * sizeof(real_t));
       }
       ofs.close();
+      check_wnoise_io(!ofs.fail(), fname, "writing");
     }
     else
     {
@@ -466,6 +478,7 @@ void RNG_music::store_rnd(int ilevel, rng *prng)
       music::ulog.Print("Storing white noise field in file \'%s\'...", fname);
 
       std::ofstream ofs(fname, std::ios::binary | std::ios::trunc);
+      check_wnoise_io(!ofs.fail(), fname, "opening");
 
       ofs.write(reinterpret_cast<char *>(&nx), sizeof(unsigned));
       ofs.write(reinterpret_cast<char *>(&ny), sizeof(unsigned));
@@ -482,6 +495,7 @@ void RNG_music::store_rnd(int ilevel, rng *prng)
         ofs.write(reinterpret_cast<char *>(&data[0]), ny * nz * sizeof(real_t));
       }
       ofs.close();
+      check_wnoise_io(!ofs.fail(), fname, "writing");
     }
   }
   else
@@ -595,6 +609,7 @@ void RNG_music::fill_grid(int ilevel, DensityGrid<real_t> &A)
     ifs.read(reinterpret_cast<char *>(&nx), sizeof(int));
     ifs.read(reinterpret_cast<char *>(&ny), sizeof(int));
     ifs.read(reinterpret_cast<char *>(&nz), sizeof(int));
+    check_wnoise_io(!ifs.fail(), fname, "reading");
 
     if (nx != (int)A.size(0) || ny != (int)A.size(1) || nz != (int)A.size(2))
     {
@@ -616,6 +631,7 @@ void RNG_music::fill_grid(int ilevel, DensityGrid<real_t> &A)
         for (int i = 0; i < nx; ++i)
         {
           ifs.read(reinterpret_cast<char *>(&slice[0]), ny * nz * sizeof(real_t));
+          check_wnoise_io(ifs.gcount() == (std::streamsize)(ny * nz * sizeof(real_t)), fname, "reading");
 
           #pragma omp parallel for
           for (int j = 0; j < ny; ++j)
@@ -640,6 +656,7 @@ void RNG_music::fill_grid(int ilevel, DensityGrid<real_t> &A)
       {
         std::vector<real_t> slice(ny * nz, 0.0);
         ifs.read(reinterpret_cast<char *>(&slice[0]), ny * nz * sizeof(real_t));
+        check_wnoise_io(ifs.gcount() == (std::streamsize)(ny * nz * sizeof(real_t)), fname, "reading");
 
         #pragma omp parallel for
         for (int j = 0; j < ny; ++j)
