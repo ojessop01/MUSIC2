@@ -142,13 +142,13 @@ protected:
   // least common multiple
   int lcm(int a, int b) { return abs(a * b) / gcd(a, b); }
 
-  // Two or largest power of 2 less than the argument
+  // Largest power of 2 less than or equal to the argument (1 for arguments < 2)
   int largest_power_two_lte(int b)
   {
     int a = 1;
     if (b <= a)
       return a;
-    while (2 * a < b)
+    while (2 * a <= b)
       a = 2 * a;
     return a;
   }
