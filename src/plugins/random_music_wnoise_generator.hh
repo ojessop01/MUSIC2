@@ -116,7 +116,7 @@ protected:
           free_cube(ii, jj, kk);
         }
 
-    return sum / (ncubes_ * ncubes_ * ncubes_);
+    return sum / ((size_t)ncubes_ * ncubes_ * ncubes_);
   }
 
   //! write the number of allocated random number cubes to stdout
