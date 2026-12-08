@@ -382,6 +382,8 @@ int main(int argc, const char *argv[])
 
 #if defined(NDEBUG)
 	music::logger::set_level(music::log_level::info);
+	//... user-level messages (config dump, grid structure, progress) go to the log file only
+	music::logger::set_file_level(music::log_level::user);
 #else
 	music::logger::set_level(music::log_level::debug);
 #endif
