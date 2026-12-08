@@ -81,6 +81,7 @@ class gamer2_output_plugin : public output_plugin
 
         ofs_temp.flush();
         ofs_temp.close();
+        check_output_stream(ofs_temp, fname);
 
         return count;
     }
@@ -108,6 +109,7 @@ class gamer2_output_plugin : public output_plugin
 
         ofs_temp.flush();
         ofs_temp.close();
+        check_output_stream(ofs_temp, fname);
 
         return count;
     }
@@ -117,15 +119,19 @@ class gamer2_output_plugin : public output_plugin
         std::ifstream ifs(temp_fname, std::ios::binary);
         if (!ifs)
         {
-            std::cerr << "Error: Could not open file " << temp_fname << std::endl;
-            exit(1);
+            music::elog.Print("GAMER-2 plugin: could not open temporary file %s", temp_fname.c_str());
+            throw std::runtime_error("GAMER-2 plugin: could not open temporary file " + temp_fname);
         }
-
-        ofs << ifs.rdbuf();
 
         /* count elements */
         ifs.seekg(0, std::ios::end);
-        size_t count = ifs.tellg() / sizeof(real_t);
+        size_t nbytes = ifs.tellg();
+        size_t count = nbytes / sizeof(real_t);
+        ifs.seekg(0, std::ios::beg);
+
+        /* (inserting an empty streambuf would set the failbit of ofs) */
+        if (nbytes > 0)
+            ofs << ifs.rdbuf();
 
         ifs.close();
         return count;
@@ -178,6 +184,7 @@ class gamer2_output_plugin : public output_plugin
 
         ofs_par.flush();
         ofs_par.close();
+        check_output_stream(ofs_par, par_ic_);
 
         /* ----- write mesh file ----- */
         std::ofstream ofs_um(um_ic_.c_str(), std::ios::binary | std::ios::trunc);
@@ -210,6 +217,7 @@ class gamer2_output_plugin : public output_plugin
 
         ofs_um.flush();
         ofs_um.close();
+        check_output_stream(ofs_um, um_ic_);
 
         music::ilog.Print("GAMER-2 plugin: writing recommended parameters for this initial condition in Input__Parameter_MUSIC_IC");
         std::string fname = "Input__Parameter_MUSIC_IC";
@@ -247,6 +255,9 @@ class gamer2_output_plugin : public output_plugin
             << "   # data format of UM_IC: (1=vzyx, 2=zyxv; row-major and v=field) [1]\n";
         ofs << "OPT__UM_IC_FLOAT8       " << std::setw(12) << ((sizeof(real_t) == 8) ? 1 : 0)
             << "   # floating-point precision for PAR_IC (<0: default, 0: single, 1: double) [default: same as FLOAT8_PAR]\n";
+
+        ofs.close();
+        check_output_stream(ofs, fname);
     }
 
   public:
@@ -386,6 +397,7 @@ class gamer2_output_plugin : public output_plugin
 
         ofs.flush();
         ofs.close();
+        check_output_stream(ofs, fname);
 
         if (!bbaryons_)
         {
@@ -471,6 +483,7 @@ class gamer2_output_plugin : public output_plugin
 
             ofs_temp.flush();
             ofs_temp.close();
+            check_output_stream(ofs_temp, temp_fname);
         }
     }
 

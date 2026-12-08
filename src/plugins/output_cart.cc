@@ -240,6 +240,7 @@ class cart_output_plugin : public output_plugin
 			ofs.write( (char *)&this_header.extras,sizeof(this_header.extras));
 			ofs.write( (char *)&blksize, sizeof(int) );
 			ofs.close();
+			check_output_stream( ofs, headfname );
 			music::ilog.Print("CART : done writing header file.");
 		}
 
@@ -379,6 +380,7 @@ class cart_output_plugin : public output_plugin
 			ifs_vy.close();
 			ifs_vz.close();
 			ofs.close();
+			check_output_stream( ofs, partfname );
 
 			// clean up temp files
 			unlink(fnx);
@@ -512,6 +514,7 @@ class cart_output_plugin : public output_plugin
 			ifs_vz.close();
 			ifs_pma.close();
 			ofs.close();
+			check_output_stream( ofs, hydrofname );
 
 			// clean up temp files
 			unlink(fnx);
@@ -540,7 +543,7 @@ class cart_output_plugin : public output_plugin
 		explicit cart_output_plugin ( config_file& cf )
 			: output_plugin( cf )
 		{
-			mkdir( fname_.c_str(), 0777 );
+			make_output_directory( fname_ );
 
 			do_baryons_ = cf.get_value<bool>("setup","baryons");
 			hsize_ = 533; // dm & hydro run (omega_b is included in header -- 529 for oldstyle)
@@ -715,6 +718,7 @@ class cart_output_plugin : public output_plugin
 				throw std::runtime_error("I/O error while writing temporary file for positions");
 
 			ofs_temp.close();
+			check_output_stream( ofs_temp, temp_fname );
 		}
 
 		void write_dm_velocity( int coord, const grid_hierarchy& gh )
@@ -788,6 +792,7 @@ class cart_output_plugin : public output_plugin
 				throw std::runtime_error("I/O error while writing temporary file for DM velocities");
 
 			ofs_temp.close();
+			check_output_stream( ofs_temp, temp_fname );
 		}
 
 		void write_dm_density( const grid_hierarchy& gh ){} //... we don't care about DM density for art
@@ -860,6 +865,7 @@ class cart_output_plugin : public output_plugin
 				throw std::runtime_error("I/O error while writing temporary file for gas velocities");
 
 			ofs_temp.close();
+			check_output_stream( ofs_temp, temp_fname );
 		}
 
 		void write_gas_density( const grid_hierarchy& gh ){
@@ -918,6 +924,7 @@ class cart_output_plugin : public output_plugin
 					throw std::runtime_error("I/O error while writing temporary file for gas positions");
 
 				ofs_temp.close();
+				check_output_stream( ofs_temp, temp_fname );
 			}
 
 			// write gas densities
@@ -963,6 +970,7 @@ class cart_output_plugin : public output_plugin
 					throw std::runtime_error("I/O error while writing temporary file for gas densities");
 
 				ofs_temp.close();
+				check_output_stream( ofs_temp, temp_fname );
 			}
 		}
 

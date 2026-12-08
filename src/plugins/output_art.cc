@@ -243,6 +243,7 @@ protected:
 		ofs.write((char *)&this_header.extras, sizeof(this_header.extras));
 		ofs.write((char *)&blksize, sizeof(int));
 		ofs.close();
+		check_output_stream(ofs, partfname);
 		music::ilog.Print("ART : done writing header file.");
 	}
 
@@ -262,6 +263,7 @@ protected:
 		ofs.write((char *)&this_ptf, sizeof(ptf));
 		ofs.write((char *)&blksize, sizeof(int));
 		ofs.close();
+		check_output_stream(ofs, partfname);
 		music::ilog.Print("ART : done writing pt file.");
 	}
 
@@ -385,6 +387,7 @@ protected:
 		ifs_vy.close();
 		ifs_vz.close();
 		ofs.close();
+		check_output_stream(ofs, partfname);
 
 		// clean up temp files
 		unlink(fnx);
@@ -505,6 +508,7 @@ protected:
 		ifs_vy.close();
 		ifs_vz.close();
 		ofs.close();
+		check_output_stream(ofs, partfname);
 
 		// clean up temp files
 		unlink(fnx);
@@ -535,8 +539,7 @@ public:
 	explicit art_output_plugin(config_file &cf)
 			: output_plugin(cf)
 	{
-		if (mkdir(fname_.c_str(), 0777))
-			;
+		make_output_directory(fname_);
 
 		do_baryons_ = cf.get_value_safe<bool>("setup", "baryons", false);
 		// We need to say that we want to do SPH for baryons
@@ -692,6 +695,7 @@ public:
 			throw std::runtime_error("I/O error while writing temporary file for positions");
 
 		ofs_temp.close();
+		check_output_stream(ofs_temp, temp_fname);
 	}
 
 	void write_dm_velocity(int coord, const grid_hierarchy &gh)
@@ -749,6 +753,7 @@ public:
 			throw std::runtime_error("I/O error while writing temporary file for DM velocities");
 
 		ofs_temp.close();
+		check_output_stream(ofs_temp, temp_fname);
 	}
 
 	void write_dm_density(const grid_hierarchy &gh)
@@ -818,6 +823,7 @@ public:
 			throw std::runtime_error("I/O error while writing temporary file for gas positions");
 
 		ofs_temp.close();
+		check_output_stream(ofs_temp, temp_fname);
 	}
 
 	void write_gas_velocity(int coord, const grid_hierarchy &gh)
@@ -876,6 +882,7 @@ public:
 			throw std::runtime_error("I/O error while writing temporary file for gas velocities");
 
 		ofs_temp.close();
+		check_output_stream(ofs_temp, temp_fname);
 	}
 
 	void write_gas_density(const grid_hierarchy &gh)

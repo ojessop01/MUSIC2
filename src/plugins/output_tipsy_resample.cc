@@ -342,6 +342,11 @@ protected:
 
 
         fp_ = fopen (fname_.c_str (), "w+");
+        if (fp_ == NULL)
+          {
+            music::elog.Print ("tipsy output plug-in could not open output file \'%s\' for writing!", fname_.c_str ());
+            throw std::runtime_error (std::string ("tipsy output plug-in could not open output file \'") + fname_ + "\' for writing!");
+          }
 
         //............................................................................
         //... copy from the temporary files, interleave the data and save ............
@@ -568,7 +573,12 @@ protected:
           }
 
 
-        fclose (fp_);
+        bool write_failed = (ferror (fp_) != 0);
+        if (fclose (fp_) != 0 || write_failed)
+          {
+            music::elog.Print ("I/O error while writing tipsy output file \'%s\'", fname_.c_str ());
+            throw std::runtime_error (std::string ("I/O error while writing tipsy output file \'") + fname_ + "\'");
+          }
 
         // clean up temp files
         unlink (fnx);
@@ -791,6 +801,7 @@ public:
 
 
         ofs_temp.close ();
+        check_output_stream (ofs_temp, temp_fname);
 
         //... write data for baryons......
         if (with_baryons_)
@@ -852,6 +863,9 @@ public:
 
             if (ofs_temp.bad ())
                 throw std::runtime_error("I/O error while writing temporary file for baryon masses");
+
+            ofs_temp.close ();
+            check_output_stream (ofs_temp, temp_fname);
         }
 
 	// output statistics if resampling is enabled
@@ -1046,6 +1060,7 @@ public:
         ("I/O error while writing temporary file for positions");
 
         ofs_temp.close ();
+        check_output_stream (ofs_temp, temp_fname);
     }
 
     void write_dm_velocity (int coord, const grid_hierarchy & gh)
@@ -1142,6 +1157,7 @@ public:
             throw std::runtime_error("I/O error while writing temporary file for DM velocities");
 
         ofs_temp.close ();
+        check_output_stream (ofs_temp, temp_fname);
     }
 
     void write_dm_density (const grid_hierarchy & gh)
@@ -1251,6 +1267,7 @@ public:
             throw std::runtime_error("I/O error while writing temporary file for baryon velocities");
 
         ofs_temp.close ();
+        check_output_stream (ofs_temp, temp_fname);
     }
 
 
@@ -1367,6 +1384,7 @@ public:
             throw std::runtime_error("I/O error while writing temporary file for baryon positions");
 
         ofs_temp.close ();
+        check_output_stream (ofs_temp, temp_fname);
     }
 
     void write_gas_density (const grid_hierarchy & gh)

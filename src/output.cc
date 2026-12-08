@@ -15,8 +15,22 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#include <sys/stat.h>
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+
 #include "output.hh"
 
+void make_output_directory( const std::string& dirname )
+{
+	if( mkdir( dirname.c_str(), 0777 ) != 0 && errno != EEXIST )
+	{
+		int err = errno;
+		music::elog.Print("Could not create output directory \'%s\': %s", dirname.c_str(), strerror(err));
+		throw std::runtime_error(std::string("Could not create output directory \'") + dirname + "\': " + strerror(err));
+	}
+}
 
 std::map< std::string, output_plugin_creator *>& 
 get_output_plugin_map()
