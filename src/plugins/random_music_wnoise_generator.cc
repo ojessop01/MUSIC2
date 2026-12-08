@@ -738,7 +738,7 @@ double music_wnoise_generator<T>::fill_cube(int i, int j, int k)
 
   gsl_rng_free(RNG);
 
-  return mean / (cubesize_ * cubesize_ * cubesize_);
+  return mean / ((size_t)cubesize_ * cubesize_ * cubesize_);
 }
 
 template <typename T>
@@ -889,21 +889,7 @@ double music_wnoise_generator<T>::fill_all(void)
         sum += fill_cube(ii, jj, kk);
       }
 
-  //... subtract mean
-  #pragma omp parallel for reduction(+ : sum)
-  for (int i = 0; i < (int)ncubes_; ++i)
-    for (int j = 0; j < (int)ncubes_; ++j)
-      for (int k = 0; k < (int)ncubes_; ++k)
-      {
-        int ii(i), jj(j), kk(k);
-
-        ii = (ii + ncubes_) % ncubes_;
-        jj = (jj + ncubes_) % ncubes_;
-        kk = (kk + ncubes_) % ncubes_;
-        subtract_from_cube(ii, jj, kk, sum / (ncubes_ * ncubes_ * ncubes_));
-      }
-
-  return sum / (ncubes_ * ncubes_ * ncubes_);
+  return sum / ((size_t)ncubes_ * ncubes_ * ncubes_);
 }
 
 template <typename T>
