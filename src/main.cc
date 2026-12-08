@@ -183,7 +183,7 @@ void print_hierarchy_stats(config_file &cf, const refinement_hierarchy &rh)
 {
 	double omegam = cf.get_value<double>("cosmology", "Omega_m");
 	double omegab = cf.get_value<double>("cosmology", "Omega_b");
-	bool bbaryons = cf.get_value<bool>("setup", "baryons");
+	bool bbaryons = cf.get_value_safe<bool>("setup", "baryons", false);
 	double boxlength = cf.get_value<double>("setup", "boxlength");
 
 	unsigned levelmin = rh.levelmin();
@@ -505,7 +505,7 @@ int main(int argc, const char *argv[])
 	//... initialize cosmology
 	//------------------------------------------------------------------------------
 	bool
-			do_baryons = cf.get_value<bool>("setup", "baryons"),
+			do_baryons = cf.get_value_safe<bool>("setup", "baryons", false),
 			do_2LPT = cf.get_value_safe<bool>("setup", "use_2LPT", false),
 			do_LLA = cf.get_value_safe<bool>("setup", "use_LLA", false),
 			do_counter_mode = cf.get_value_safe<bool>("setup", "zero_zoom_velocity", false);

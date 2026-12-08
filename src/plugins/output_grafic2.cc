@@ -457,7 +457,7 @@ public:
 			mkdir(fp, 0777);
 		}
 
-		bhavehydro_ = cf.get_value<bool>("setup", "baryons");
+		bhavehydro_ = cf.get_value_safe<bool>("setup", "baryons", false);
 		// metal_floor_ = cf.get_value_safe<float>("output","ramses_metal_floor",1e-5);
 		passive_variable_index_ = cf.get_value_safe<int>("output", "ramses_pvar_idx", 1);
 		passive_variable_value_ = cf.get_value_safe<float>("output", "ramses_pvar_val", 1.0f);
