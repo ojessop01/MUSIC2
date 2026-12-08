@@ -1,3 +1,6 @@
+#include <array>
+#include <cstdint>
+
 #include "random.hh"
 #include "random_music_wnoise_generator.hh"
 
@@ -14,6 +17,7 @@ protected:
 
   bool disk_cached_;
   bool restart_;
+  bool seed_hash_;
   bool initialized_;
 
   std::vector<std::vector<real_t> *> mem_cache_;
@@ -35,6 +39,9 @@ protected:
 
   //! checks that the white noise files needed for a restart exist and match the grid structure
   void check_restart_files(void);
+
+  //! warns if levels drawn from seeds can share random number cubes
+  void check_cube_seed_overlap(void);
 
 public:
   explicit RNG_music(config_file &cf) : RNG_plugin(cf), initialized_(false) 
@@ -68,6 +75,11 @@ public:
     }
     disk_cached_ = pcf_->get_value_safe<bool>("random", "disk_cached", true);
     restart_ = pcf_->get_value_safe<bool>("random", "restart", false);
+    seed_hash_ = pcf_->get_value_safe<bool>("random", "seed_hash", false);
+    rng::seed_hash_ = seed_hash_;
+
+    if (seed_hash_)
+      music::ilog.Print("Random number cube seeds are hashed from seed and level ([random]/seed_hash = yes)");
 
     pcf_->insert_value("setup","fourier_splicing","true");
 
@@ -84,6 +96,8 @@ public:
 
     if (!restart_)
     {
+      check_cube_seed_overlap();
+
       //... compute the actual random numbers
       compute_random_numbers();
     }
@@ -514,6 +528,41 @@ void RNG_music::store_rnd(int ilevel, rng *prng)
           (*mem_cache_[ilevel - levelmin_])[((size_t)i * ny + (size_t)j) * nz + (size_t)k] =
               (*prng)(i + i0, j + j0, k + k0);
   }
+}
+
+void RNG_music::check_cube_seed_overlap(void)
+{
+  if (levelmin_seed_ < 0)
+    return;
+
+  bool bUseNGenIC = pcf_->get_value_safe<bool>("random", "coarse_ngenic", false);
+
+  //... level, first cube seed and number of cubes of each level whose noise is drawn from a seed:
+  //... the first level with a seed (unless read from file or drawn with the N-GenIC generator)
+  //... and all finer levels. Cube seeds are used modulo 2^32 (mt19937 uses only the low 32 bits)
+  std::vector<std::array<uint64_t, 3>> cube_seeds;
+  for (int ilevel = levelmin_seed_; ilevel <= levelmax_; ++ilevel)
+  {
+    if (ilevel == levelmin_seed_ && (rngfnames_[ilevel].size() > 0 || bUseNGenIC))
+      continue;
+
+    const unsigned res = 1u << ilevel;
+    const uint64_t ncubes = (res < ran_cube_size_) ? 1 : std::max(res / ran_cube_size_, 1u);
+    cube_seeds.push_back({uint64_t(ilevel), uint64_t(rng::first_cube_seed(rngseeds_[ilevel], res)) & 0xffffffffull,
+                          ncubes * ncubes * ncubes});
+  }
+
+  //... two levels can share cubes if their ranges of cube seeds overlap
+  for (size_t a = 0; a < cube_seeds.size(); ++a)
+    for (size_t b = a + 1; b < cube_seeds.size(); ++b)
+    {
+      const uint64_t dab = (cube_seeds[b][1] - cube_seeds[a][1]) & 0xffffffffull;
+      const uint64_t dba = (cube_seeds[a][1] - cube_seeds[b][1]) & 0xffffffffull;
+      if (dab < cube_seeds[a][2] || dba < cube_seeds[b][2])
+        music::wlog.Print("Random number cube seeds of levels %d and %d overlap, the two levels can contain "
+                          "identical noise cubes. Use seeds further apart or [random]/seed_hash = yes.",
+                          int(cube_seeds[a][0]), int(cube_seeds[b][0]));
+    }
 }
 
 void RNG_music::fill_grid(int ilevel, DensityGrid<real_t> &A)
