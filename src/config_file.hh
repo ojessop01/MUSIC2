@@ -208,6 +208,16 @@ public:
     return true;
   }
 
+  //! checks if any key of a given section is part of the hash map
+  /*! @param section the section name
+   *  @return true if at least one key of the section is present
+   */
+  bool contains_section(std::string const &section) const {
+    const std::string prefix = section + '/';
+    auto i = items_.lower_bound(prefix);
+    return i != items_.end() && i->first.compare(0, prefix.size(), prefix) == 0;
+  }
+
   //! return value of a key
   /*! returns the value of a given key, throws a except_item_not_found
    *  exception if the key is not available in the hash map.
