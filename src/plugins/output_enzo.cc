@@ -12,6 +12,7 @@ Copyright (C) 2010  Oliver Hahn
 
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <limits>
 
 #include "output.hh"
 
@@ -358,6 +359,14 @@ public:
 		snprintf(filename, 256, "%s/parameter_file.txt", fname_.c_str());
 
 		std::ofstream ofs(filename, std::ios::trunc);
+		// (the default of 6 significant digits truncates e.g. the cosmological parameters; 15 digits reproduce any
+		// value given in the config file with up to 15 significant digits exactly. The parameters are taken from the
+		// config file, not from the_sim_header, which holds them in single precision.)
+		ofs.precision(std::numeric_limits<double>::digits10);
+		const double omega_m = cf_.get_value<double>("cosmology", "Omega_m");
+		const double omega_b = cf_.get_value<double>("cosmology", "Omega_b");
+		const double omega_v = cf_.get_value<double>("cosmology", "Omega_L");
+		const double h0 = cf_.get_value<double>("cosmology", "H0") * 0.01;
 
 		ofs
 				<< "# Relevant Section of Enzo Paramter File (NOT COMPLETE!) \n"
@@ -374,12 +383,12 @@ public:
 
 		if (bhave_hydro)
 			ofs
-					<< "CosmologySimulationOmegaBaryonNow        = " << the_sim_header.omega_b << "\n"
-					<< "CosmologySimulationOmegaCDMNow           = " << the_sim_header.omega_m - the_sim_header.omega_b << "\n";
+					<< "CosmologySimulationOmegaBaryonNow        = " << omega_b << "\n"
+					<< "CosmologySimulationOmegaCDMNow           = " << omega_m - omega_b << "\n";
 		else
 			ofs
 					<< "CosmologySimulationOmegaBaryonNow        = " << 0.0 << "\n"
-					<< "CosmologySimulationOmegaCDMNow           = " << the_sim_header.omega_m << "\n";
+					<< "CosmologySimulationOmegaCDMNow           = " << omega_m << "\n";
 
 		if (bhave_hydro)
 			ofs
@@ -401,9 +410,9 @@ public:
 				<< "#  define cosmology parameters\n"
 				<< "#\n"
 				<< "ComovingCoordinates                      = 1       // Expansion ON\n"
-				<< "CosmologyOmegaMatterNow                  = " << the_sim_header.omega_m << "\n"
-				<< "CosmologyOmegaLambdaNow                  = " << the_sim_header.omega_v << "\n"
-				<< "CosmologyHubbleConstantNow               = " << the_sim_header.h0 << "     // in 100 km/s/Mpc\n"
+				<< "CosmologyOmegaMatterNow                  = " << omega_m << "\n"
+				<< "CosmologyOmegaLambdaNow                  = " << omega_v << "\n"
+				<< "CosmologyHubbleConstantNow               = " << h0 << "     // in 100 km/s/Mpc\n"
 				<< "CosmologyComovingBoxSize                 = " << cf_.get_value<double>("setup", "boxlength") << "    // in Mpc/h\n"
 				<< "CosmologyMaxExpansionRate                = 0.015   // maximum allowed delta(a)/a\n"
 				<< "CosmologyInitialRedshift                 = " << cf_.get_value<double>("setup", "zstart") << "      //\n"
