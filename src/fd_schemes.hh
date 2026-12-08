@@ -125,6 +125,9 @@ protected:
 	std::array<real_t,nl*nl*nl> m_stencil;
 
 public:
+	//! reach of the stencil along each axis (cells read at distance <= reach)
+	static constexpr int reach = nextent;
+
 	bool m_modsource;
 	
 public:
