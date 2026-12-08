@@ -19,8 +19,13 @@
 #include "HDF_IO.hh"
 #include "output.hh"
 #include <algorithm>
+#include <limits>
 #include <sstream>
 #include <string>
+
+// Single definition of the mass unit (1e10 Msun in g), used for the default of swift_unitmass,
+// for the critical density and (via UnitMass_in_g) for the Units group of the output file.
+#define MSUN_1E10_IN_G 1.98841e43
 
 class swift_output_plugin : public output_plugin {
 protected:
@@ -37,6 +42,8 @@ protected:
   double UnitLength_in_cm, UnitMass_in_g, UnitVelocity_in_cm_per_s;
   double omega_b, rhoCrit;
   double posFac, velFac;
+  double lengthFac;  // Mpc -> UnitLength (without the 1/h of posFac)
+  double boxSizeOut; // box size in output length units, as written to the header
   long long nPartTotAllTypes;
   bool doBaryons, useLongIDs, doublePrec;
 
@@ -49,6 +56,10 @@ protected:
   double gamma, YHe, Tcmb0; //for gas properties
 
   using output_plugin::cf_;
+
+  // Positions rounded to the stored precision can end up exactly at (or, for float, even above) the
+  // box size; map such values back into [0,BoxSize).
+  template <typename T> T wrapToBox(T x) const { return ((double)x >= boxSizeOut) ? (T)0 : x; }
 
   // Nx1 vector (e.g. masses,particleids)
   template <typename T> void writeHDF5_a(std::string fieldName, int partTypeNum, const std::vector<T> &data) {
@@ -174,6 +185,16 @@ protected:
     long long offset = 1; // don't use ID==0
     nPartTotAllTypes = 0;
 
+    // IDs run from 1 to nTotal; 32bit IDs (signed int) would overflow above INT_MAX: switch to 64bit IDs automatically
+    long long nTotal = 0;
+    for (size_t i = 0; i < nPartTotal.size(); i++)
+      nTotal += nPartTotal[i];
+    if (!useLongIDs && nTotal > (long long)std::numeric_limits<int>::max()) {
+      music::wlog.Print("Swift output: %lld particles do not fit 32bit IDs, switching to 64bit IDs (swift_longids=yes).",
+                        nTotal);
+      useLongIDs = true;
+    }
+
     for (size_t i = 0; i < nPartTotal.size(); i++) {
       if (!nPartTotal[i])
         continue;
@@ -182,8 +203,8 @@ protected:
 
       if (!useLongIDs) {
         std::vector<int> ids = std::vector<int>(nPartTotal[i]);
-        for (int j = 0; j < nPartTotal[i]; j++)
-          ids[j] = offset + j;
+        for (long long j = 0; j < nPartTotal[i]; j++)
+          ids[j] = (int)(offset + j);
 
         writeHDF5_a("ParticleIDs", i, ids);
       } else {
@@ -312,7 +333,7 @@ protected:
             xx[coord] = (xx[coord] + (*gh.get_grid(ilevel))(i, j, k)) * boxSize;
             xx[coord] = fmod(xx[coord] + boxSize, boxSize); //added fmod here (see below), otherwise only takes latter value
 
-            data[count++] = (T)(xx[coord] * posFac);
+            data[count++] = wrapToBox((T)(xx[coord] * posFac));
           }
 
     writeHDF5_b("Coordinates", coord, HIGHRES_DM_PARTTYPE, data); // write fine DM
@@ -339,7 +360,7 @@ protected:
                 if (!doBaryons) // if so, we will handle the mod in write_gas_position
                   xx[coord] = fmod(xx[coord] + boxSize, boxSize) * posFac;
 
-                data[count++] = (T)xx[coord];
+                data[count++] = doBaryons ? (T)xx[coord] : wrapToBox((T)xx[coord]);
               }
 
       if (count != npcoarse)
@@ -486,7 +507,7 @@ protected:
       // overwrite
       for (size_t i = 0; i < npcoarse; i++) {
         dm_data[i] = facc * dm_data[i] + facb * gas_data[npfine + i];
-        dm_data[i] = fmod(dm_data[i] + boxSize, boxSize) * posFac;
+        dm_data[i] = wrapToBox((T)(fmod(dm_data[i] + boxSize, boxSize) * posFac));
       }
 
       writeHDF5_b("Coordinates", coord, coarsePartType, dm_data); // overwrite coarse DM vels
@@ -498,7 +519,7 @@ protected:
     std::vector<T> data(npfine);
 
     for (size_t i = 0; i < npfine; i++)
-      data[i] = (T)(fmod(gas_data[i] + boxSize, boxSize) * posFac);
+      data[i] = wrapToBox((T)(fmod(gas_data[i] + boxSize, boxSize) * posFac));
 
     std::vector<double>().swap(gas_data); // deallocate
 
@@ -513,7 +534,7 @@ protected:
     std::vector<T> internal_energies(npfine);
 
     T gas_mass = omega_b * rhoCrit * pow(boxSize * posFac, 3.0) / pow(2, 3 * levelmax_);
-    T smoothing_length = boxSize / hubbleParam / pow(2, levelmax_);
+    T smoothing_length = boxSize / hubbleParam / pow(2, levelmax_) * lengthFac;
 
     // calculate internal energy for gas
     double npol = (fabs(1.0 - gamma) > 1e-7) ? 1.0 / (gamma - 1.) : 1.0;
@@ -549,7 +570,7 @@ public:
 
     coarsePartType = cf.get_value_safe<unsigned>("output", "swift_coarsetype", COARSE_DM_DEFAULT_PARTTYPE);
     UnitLength_in_cm = cf.get_value_safe<double>("output", "swift_unitlength", 3.085678e24); // 1.0 Mpc
-    UnitMass_in_g = cf.get_value_safe<double>("output", "swift_unitmass", 1.989e43);         // 1.0e10 solar masses
+    UnitMass_in_g = cf.get_value_safe<double>("output", "swift_unitmass", MSUN_1E10_IN_G); // 1.0e10 solar masses
     UnitVelocity_in_cm_per_s = cf.get_value_safe<double>("output", "swift_unitvel", 1e5);    // 1 km/sec
 
     omega0 = cf.get_value<double>("cosmology", "Omega_m");
@@ -567,13 +588,16 @@ public:
 
     // factors which multiply positions and velocities
     time = 1.0 / (1.0 + redshift);
-    posFac = 3.085678e24 / UnitLength_in_cm; // MUSIC uses Mpc internally, i.e. posFac=1e3 for kpc output
-    velFac = boxSize;
+    lengthFac = 3.085678e24 / UnitLength_in_cm; // MUSIC uses Mpc internally, i.e. lengthFac=1e3 for kpc output
+    posFac = lengthFac;
+    // MUSIC velocities are in km/s. They are written as peculiar velocities (no 1/sqrt(a) factor as for Gadget/Arepo),
+    // which is what SWIFT expects (only with InitialConditions:cleanup_velocity_factors: 1 does it multiply by sqrt(a)).
+    velFac = boxSize * 1e5 / UnitVelocity_in_cm_per_s;
 
     // critical density
-    rhoCrit = 27.7519737; // in h^2 1e10 M_sol / Mpc^3
+    rhoCrit = 27.7536609; // 3H^2/(8 pi G) in h^2 1e10 M_sol / Mpc^3 with SWIFT's constants (G = 6.6743e-8 cgs, Mpc = 3.08567758149e24 cm, 1e10 M_sol = MSUN_1E10_IN_G)
     rhoCrit *= pow(UnitLength_in_cm / 3.085678e24, 3.0);
-    rhoCrit *= (1.989e43 / UnitMass_in_g);
+    rhoCrit *= (MSUN_1E10_IN_G / UnitMass_in_g);
 
     // calculate PMGRID suggestion
     pmgrid = pow(2, levelmin_) * 2; // unigrid
@@ -611,6 +635,7 @@ public:
 
     rhoCrit *= h2;
     posFac /= hubbleParam;
+    boxSizeOut = boxSize / hubbleParam * lengthFac;
 
     Tini = astart < adec ? Tcmb0 / astart : Tcmb0 / astart / astart * adec;
 
@@ -764,9 +789,13 @@ public:
 
       // Write UNITS header using the physical constants assumed internally by SWIFT
       HDFCreateGroup(filename, "Units");
-      HDFWriteGroupAttribute(filename, "Units", "Unit mass in cgs (U_M)", 1.98841e43);         // 10^10 Msun in grams
-      HDFWriteGroupAttribute(filename, "Units", "Unit length in cgs (U_L)", 3.08567758149e24); // 1 Mpc in cm
-      HDFWriteGroupAttribute(filename, "Units", "Unit time in cgs (U_t)", 3.08567758149e19);   // so that unit vel is 1 km/s
+      // These are the configured swift_unitmass/unitlength/unitvel (defaults: 1e10 Msun, 1 Mpc, 1 km/s). MUSIC converts
+      // lengths with 1 Mpc = 3.085678e24 cm, so the length unit is written relative to SWIFT's value of 1 Mpc
+      // (3.08567758149e24 cm); for the default units this gives exactly SWIFT's 1 Mpc and 1 Mpc/(km/s).
+      const double unitLengthInMpc = UnitLength_in_cm / 3.085678e24, unitVelInKms = UnitVelocity_in_cm_per_s / 1e5;
+      HDFWriteGroupAttribute(filename, "Units", "Unit mass in cgs (U_M)", UnitMass_in_g);
+      HDFWriteGroupAttribute(filename, "Units", "Unit length in cgs (U_L)", 3.08567758149e24 * unitLengthInMpc);
+      HDFWriteGroupAttribute(filename, "Units", "Unit time in cgs (U_t)", 3.08567758149e19 * unitLengthInMpc / unitVelInKms); // U_L/U_t = unit velocity
       HDFWriteGroupAttribute(filename, "Units", "Unit current in cgs (U_I)", 1.0);             // 1 Ampere
       HDFWriteGroupAttribute(filename, "Units", "Unit temperature in cgs (U_T)", 1.0);         // 1 Kelvin
 
@@ -778,12 +807,12 @@ public:
       HDFWriteGroupAttribute(filename, "Header", "NumPartTypes", massTable.size());
       HDFWriteGroupAttribute(filename, "Header", "MassTable", massTable);
       HDFWriteGroupAttribute(filename, "Header", "InitialMassTable", massTable);
-      HDFWriteGroupAttribute(filename, "Header", "BoxSize", boxSize / hubbleParam); //might prefer / hubble_param OR have Swift deal with h factors
+      HDFWriteGroupAttribute(filename, "Header", "BoxSize", boxSizeOut); // in output length units, without h (like the positions)
       HDFWriteGroupAttribute(filename, "Header", "NumFilesPerSnapshot", numFiles);
       HDFWriteGroupAttribute(filename, "Header", "Dimension", 3);
       HDFWriteGroupAttribute(filename, "Header", "Time", time);
       HDFWriteGroupAttribute(filename, "Header", "Redshift", redshift);
-      HDFWriteGroupAttribute(filename, "Header", "Scale-factor", redshift);
+      HDFWriteGroupAttribute(filename, "Header", "Scale-factor", time);
       HDFWriteGroupAttribute(filename, "Header", "Omega0", omega0); //this might be CDM plus baryons
       HDFWriteGroupAttribute(filename, "Header", "OmegaLambda", omega_L);
       HDFWriteGroupAttribute(filename, "Header", "OmegaBaryon", omega_b);

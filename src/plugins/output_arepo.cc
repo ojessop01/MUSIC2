@@ -19,6 +19,7 @@
 #include <sstream>
 #include <string>
 #include <algorithm>
+#include <limits>
 #include "output.hh"
 #include "HDF_IO.hh"
 
@@ -38,6 +39,7 @@ protected:
   double UnitLength_in_cm, UnitMass_in_g, UnitVelocity_in_cm_per_s;
   double omega_b, rhoCrit;
   double posFac, velFac;
+  double boxSizeOut; // box size in output length units, as written to the header
   long long nPartTotAllTypes;
   bool doBaryons, useLongIDs, doublePrec;
 
@@ -49,6 +51,10 @@ protected:
   float softening, Tini;
 
   using output_plugin::cf_;
+
+  // Positions rounded to the stored precision can end up exactly at (or, for float, even above) the
+  // box size; map such values back into [0,BoxSize).
+  template <typename T> T wrapToBox(T x) const { return ((double)x >= boxSizeOut) ? (T)0 : x; }
 
   // Nx1 vector (e.g. masses,particleids)
   template <typename T>
@@ -185,6 +191,17 @@ protected:
     long long offset = 1; // don't use ID==0
     nPartTotAllTypes = 0;
 
+    // IDs run from 1 to nTotal; 32bit IDs (signed int) would overflow above INT_MAX: switch to 64bit IDs automatically
+    long long nTotal = 0;
+    for (size_t i = 0; i < nPartTotal.size(); i++)
+      nTotal += nPartTotal[i];
+    if (!useLongIDs && nTotal > (long long)std::numeric_limits<int>::max())
+    {
+      music::wlog.Print("Arepo output: %lld particles do not fit 32bit IDs, switching to 64bit IDs (arepo_longids=yes).",
+                        nTotal);
+      useLongIDs = true;
+    }
+
     for (size_t i = 0; i < nPartTotal.size(); i++)
     {
       if (!nPartTotal[i])
@@ -195,8 +212,8 @@ protected:
       if (!useLongIDs)
       {
         std::vector<int> ids = std::vector<int>(nPartTotal[i]);
-        for (int j = 0; j < nPartTotal[i]; j++)
-          ids[j] = offset + j;
+        for (long long j = 0; j < nPartTotal[i]; j++)
+          ids[j] = (int)(offset + j);
 
         writeHDF5_a("ParticleIDs", i, ids);
       }
@@ -317,7 +334,7 @@ protected:
             xx[coord] = (xx[coord] + (*gh.get_grid(ilevel))(i, j, k)) * boxSize;
             xx[coord] = fmod(xx[coord] + boxSize, boxSize);
 
-            data[count++] = (T)(xx[coord] * posFac);
+            data[count++] = wrapToBox((T)(xx[coord] * posFac));
           }
 
     writeHDF5_b("Coordinates", coord, HIGHRES_DM_PARTTYPE, data); // write fine DM
@@ -345,7 +362,7 @@ protected:
                 if (!doBaryons) // if so, we will handle the mod in write_gas_position
                   xx[coord] = fmod(xx[coord] + boxSize, boxSize) * posFac;
 
-                data[count++] = (T)xx[coord];
+                data[count++] = doBaryons ? (T)xx[coord] : wrapToBox((T)xx[coord]);
               }
 
       if (count != npcoarse)
@@ -506,7 +523,7 @@ protected:
       for (size_t i = 0; i < npcoarse; i++)
       {
         dm_data[i] = facc * dm_data[i] + facb * gas_data[npfine + i];
-        dm_data[i] = fmod(dm_data[i] + boxSize, boxSize) * posFac;
+        dm_data[i] = wrapToBox((T)(fmod(dm_data[i] + boxSize, boxSize) * posFac));
       }
 
       writeHDF5_b("Coordinates", coord, coarsePartType, dm_data); // overwrite coarse DM vels
@@ -518,7 +535,7 @@ protected:
     std::vector<T> data(npfine);
 
     for (size_t i = 0; i < npfine; i++)
-      data[i] = (T)(fmod(gas_data[i] + boxSize, boxSize) * posFac);
+      data[i] = wrapToBox((T)(fmod(gas_data[i] + boxSize, boxSize) * posFac));
 
     std::vector<double>().swap(gas_data); // deallocate
 
@@ -558,6 +575,7 @@ public:
     time = 1.0 / (1.0 + redshift);
     posFac = 3.085678e24 / UnitLength_in_cm; // MUSIC uses Mpc internally, i.e. posFac=1e3 for kpc output
     velFac = (1.0f / sqrt(time)) * boxSize;
+    boxSizeOut = boxSize * posFac;
 
     // critical density
     rhoCrit = 27.7519737e-9; // in h^2 1e10 M_sol / kpc^3
@@ -759,7 +777,7 @@ public:
       HDFWriteGroupAttribute(filename, "Header", "NumPart_Total", nPartTotalLW);
       HDFWriteGroupAttribute(filename, "Header", "NumPart_Total_HighWord", nPartTotalHW);
       HDFWriteGroupAttribute(filename, "Header", "MassTable", massTable);
-      HDFWriteGroupAttribute(filename, "Header", "BoxSize", boxSize * posFac);
+      HDFWriteGroupAttribute(filename, "Header", "BoxSize", boxSizeOut);
       HDFWriteGroupAttribute(filename, "Header", "NumFilesPerSnapshot", numFiles);
       HDFWriteGroupAttribute(filename, "Header", "Time", time);
       HDFWriteGroupAttribute(filename, "Header", "Redshift", redshift);
