@@ -1393,7 +1393,9 @@ static int music_main(int argc, const char *argv[])
 		bfatal = true;
 
 		// the output is incomplete: do not finalize it, but release the plugin
+		// and remove the temporary files that this run created
 		try { delete the_output_plugin; } catch (...) {}
+		remove_temp_files();
 	}
 
 	music::ilog << "===============================================================================" << std::endl;
@@ -1454,5 +1456,6 @@ int main(int argc, const char *argv[])
 	{
 		std::cerr << " - A fatal error of unknown type occured. We need to exit...\n";
 	}
+	remove_temp_files();
 	return 1;
 }

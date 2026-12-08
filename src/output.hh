@@ -141,6 +141,12 @@ struct output_plugin_creator
 	virtual ~output_plugin_creator() { }
 };
 
+//! process id of this run; used to make temporary file names unique per run
+long music_run_id();
+
+//! remove all temporary files (___ic_temp_<pid>_*.bin) created by this run in the current directory
+void remove_temp_files();
+
 //! create an output directory; an already existing one is fine, any other failure throws a std::runtime_error
 void make_output_directory( const std::string& dirname );
 
