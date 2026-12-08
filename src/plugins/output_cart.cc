@@ -582,7 +582,8 @@ class cart_output_plugin : public output_plugin
 			/* primordial gas state */
 			//	    const double npol  = (fabs(1.0-gamma_)>1e-7)? 1.0/(gamma_-1.) : 1.0;
 			//	    const double unitv = 1e5;
-			const double h2    = header_.hubble*header_.hubble*0.0001;
+			const double hubble = cf.get_value<double>("cosmology","H0")/100.; // h=H0/100 (header_.hubble is only set below)
+			const double h2    = hubble*hubble;
 			const double adec  = 1.0/(160.*pow(omegab_*h2/0.022,2.0/5.0));
 			const double Tcmb0 = 2.726;
 			const double Tini  = astart_<adec? Tcmb0/astart_ : Tcmb0/astart_/astart_*adec;
@@ -816,12 +817,8 @@ class cart_output_plugin : public output_plugin
 			// 	    // v_code = v_music * sqrt(aexpn) * Ng / {50*h*sqrt(Om0)}
 
 			//Jose says  	    // v_kms = v_music * boxh          [from gadget2 vfac ]  ....
-			double vfac ;
-			if(do_baryons_){
-				vfac =  ((header_.aexpN)*header_.NGRIDC) / (50.0*header_.hubble*sqrt(header_.Om0) );
-			}else{
-				vfac =  ((header_.aexpN)*header_.NGRIDC) / (50.0*header_.hubble*sqrt(header_.Om0) );
-			}
+			// same conversion as for the DM velocities (gas and DM velocities have the same units in MUSIC)
+			double vfac =  (header_.aexpN*header_.NGRIDC) / (50.0*sqrt(header_.Om0) );
 
 			char temp_fname[256];
 			snprintf( temp_fname, 256, "___ic_temp_%ld_%05d.bin", music_run_id(), 100*id_gas_vel+coord );
