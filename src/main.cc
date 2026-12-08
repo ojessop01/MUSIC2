@@ -487,7 +487,13 @@ static int music_main(int argc, const char *argv[])
 	// }
 	double cosmo_pnorm = the_cosmo_calc->cosmo_param_["pnorm"];
 	//... directly use the normalisation via a parameter rather than the calculated one
-	cosmo_pnorm = cf.get_value_safe<double>("setup", "force_pnorm", cosmo_pnorm);
+	if (cf.contains_key("setup", "force_pnorm"))
+	{
+		cosmo_pnorm = cf.get_value<double>("setup", "force_pnorm");
+		//... applies to the calculator itself, so that all convolution kernels and amplitudes use it
+		the_cosmo_calc->set_pnorm(cosmo_pnorm);
+		music::wlog << "Using setup/force_pnorm = " << cosmo_pnorm << " instead of the computed normalisation." << std::endl;
+	}
 
 	double vfac2lpt = 1.0;
 

@@ -214,6 +214,20 @@ public:
 
     ~calculator() { }
 
+    //! overrides the power spectrum normalisation (pnorm) computed from sigma_8 / back-scaling
+    /*! must be called before any convolution kernel or amplitude is evaluated */
+    void set_pnorm( const double pnorm )
+    {
+        if( !(pnorm > 0.0) ){
+            const std::string errmsg("Power spectrum normalisation (force_pnorm) must be positive.");
+            music::elog << errmsg << std::endl;
+            throw std::runtime_error(errmsg);
+        }
+        cosmo_param_.set("pnorm", pnorm);
+        cosmo_param_.set("sqrtpnorm", std::sqrt(pnorm));
+        m_sqrtpnorm_ = cosmo_param_["sqrtpnorm"];
+    }
+
     //! Write out a correctly scaled power spectrum at time a
     void write_powerspectrum(real_t a, std::string fname) const
     {
