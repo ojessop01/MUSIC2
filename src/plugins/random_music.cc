@@ -224,7 +224,7 @@ void RNG_music::compute_random_numbers(void)
 
     for (int ilevel = levelmin_seed_ - 1; ilevel >= (int)levelmin_; --ilevel)
     {
-      if (rngseeds_[ilevel - levelmin_] > 0)
+      if (rngseeds_[ilevel] > 0)
         music::ilog.Print("Warning: random seed for level %d will be ignored.\n"
                 "            consistency requires that it is obtained by restriction from level %d",
                 ilevel, levelmin_seed_);
@@ -517,7 +517,7 @@ void RNG_music::store_rnd(int ilevel, rng *prng)
       k0 = prefh_->offset_abs(ilevel, 2) - lfac * shift[2] - margin[2];
     }
 
-    mem_cache_[ilevel - levelmin_] = new std::vector<real_t>(nx * ny * nz, 0.0);
+    mem_cache_[ilevel - levelmin_] = new std::vector<real_t>((size_t)nx * ny * nz, 0.0);
 
     music::ulog.Print("Copying white noise to mem cache...");
 
