@@ -317,7 +317,7 @@ protected:
 		ofst << "/\n\n";
 
 		unsigned naddref = 8; // initialize with settings for 10 additional levels of refinement
-		unsigned nexpand = (cf_.get_value<unsigned>("setup", "padding") - 1) / 2;
+		unsigned nexpand = (cf_.get_value_safe<unsigned>("setup", "padding", 8) - 1) / 2;
 
 		// -- AMR_PARAMS -- //
 		ofst << "&AMR_PARAMS\n"
