@@ -1,5 +1,7 @@
 
+#include <array>
 #include <complex>
+#include <set>
 
 #include <gsl/gsl_rng.h>
 #include <gsl/gsl_randist.h>
@@ -825,6 +827,11 @@ double music_wnoise_generator<T>::fill_subvolume(int *i0, int *n)
 
   double mean = 0.0;
 
+  //... the range can wrap around the box and then contains a cube more than once:
+  //... fill each cube only once, filling it twice in the threaded loop below races
+  std::vector<std::array<int, 3>> cubes;
+  std::set<size_t> cubes_seen;
+
   for (int i = i0cube[0]; i < i0cube[0] + ncube[0]; ++i)
     for (int j = i0cube[1]; j < i0cube[1] + ncube[1]; ++j)
       for (int k = i0cube[2]; k < i0cube[2] + ncube[2]; ++k)
@@ -835,23 +842,19 @@ double music_wnoise_generator<T>::fill_subvolume(int *i0, int *n)
         jj = (jj + ncubes_) % ncubes_;
         kk = (kk + ncubes_) % ncubes_;
 
+        size_t icube = ((size_t)ii * ncubes_ + (size_t)jj) * ncubes_ + (size_t)kk;
+        if (!cubes_seen.insert(icube).second)
+          continue;
+
         register_cube(ii, jj, kk);
+        cubes.push_back({ii, jj, kk});
       }
 
   #pragma omp parallel for reduction(+ : mean)
-  for (int i = i0cube[0]; i < i0cube[0] + ncube[0]; ++i)
-    for (int j = i0cube[1]; j < i0cube[1] + ncube[1]; ++j)
-      for (int k = i0cube[2]; k < i0cube[2] + ncube[2]; ++k)
-      {
-        int ii(i), jj(j), kk(k);
+  for (long q = 0; q < (long)cubes.size(); ++q)
+    mean += fill_cube(cubes[q][0], cubes[q][1], cubes[q][2]);
 
-        ii = (ii + ncubes_) % ncubes_;
-        jj = (jj + ncubes_) % ncubes_;
-        kk = (kk + ncubes_) % ncubes_;
-
-        mean += fill_cube(ii, jj, kk);
-      }
-  return mean / (ncube[0] * ncube[1] * ncube[2]);
+  return mean / cubes.size();
 }
 
 template <typename T>
