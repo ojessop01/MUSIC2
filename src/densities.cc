@@ -114,6 +114,20 @@ void fft_coarsen(m1 &v, m2 &V)
 	FFTW_API(destroy_plan)(ipc);
 }
 
+//! padding of a density grid: the periodic base grid has none
+template <typename T>
+inline size_t grid_padding(const DensityGrid<T> &, int)
+{
+	return 0;
+}
+
+//! padding of a padded refinement grid
+template <typename T>
+inline size_t grid_padding(const PaddedDensitySubGrid<T> &g, int i)
+{
+	return g.margin(i);
+}
+
 /* interpolate downwards in the hierarchy */
 template <typename m1, typename m2>
 void fft_interpolate(m1 &V, m2 &v, int margin, bool from_basegrid = false)
@@ -122,18 +136,33 @@ void fft_interpolate(m1 &V, m2 &v, int margin, bool from_basegrid = false)
 	size_t nxf = v.size(0), nyf = v.size(1), nzf = v.size(2), nzfp = nzf + 2;
 	size_t mxf = v.margin(0), myf = v.margin(1), mzf = v.margin(2);
 
-	// adjust offsets to respect margins, all grids have 'margins' except basegrid (which is periodic)
+	// adjust offsets to respect margins, all grids have 'margins' except basegrid (which is periodic):
+	// the padded fine grid starts mf/2 coarse cells before the fine patch, which itself starts at
+	// 'offset' coarse cells after the start of the unpadded coarse grid, i.e. at index
+	// offset + mc - mf/2 of the padded coarse grid (mc = coarse padding, mf = fine padding).
+	// mc and mf differ if convolution_margin < 0 (padding = half the grid size of each level).
+	// (mf - mf/2 is used so that equal odd paddings give the same offset as before.)
 	if (!from_basegrid)
 	{
-		oxf +=  mxf/2;
-		oyf +=  myf/2;
-		ozf +=  mzf/2;
+		const int mxc = (int)grid_padding(V, 0), myc = (int)grid_padding(V, 1), mzc = (int)grid_padding(V, 2);
+		oxf += mxc - (int)(mxf - mxf / 2);
+		oyf += myc - (int)(myf - myf / 2);
+		ozf += mzc - (int)(mzf - mzf / 2);
 	}
 	else
 	{
 		oxf -= mxf/2;
 		oyf -= myf/2;
 		ozf -= mzf/2;
+	}
+
+	// only the periodic base grid can be read outside of its index range (patch at the box
+	// edge, e.g. with no_shift = yes): wrap periodically
+	const int nxC = (int)V.size(0), nyC = (int)V.size(1), nzC = (int)V.size(2);
+	if (!from_basegrid && (oxf < 0 || oyf < 0 || ozf < 0 || oxf + (int)nxf / 2 > nxC || oyf + (int)nyf / 2 > nyC || ozf + (int)nzf / 2 > nzC))
+	{
+		music::elog.Print("fft_interpolate: padded fine grid (offset %d,%d,%d) exceeds the padded coarse grid.", oxf, oyf, ozf);
+		throw std::runtime_error("fft_interpolate: padded fine grid exceeds the padded coarse grid");
 	}
 
 	music::ulog.Print("FFT interpolate: offset=%d,%d,%d size=%d,%d,%d", oxf, oyf, ozf, nxf, nyf, nzf);
@@ -161,7 +190,14 @@ void fft_interpolate(m1 &V, m2 &v, int margin, bool from_basegrid = false)
 				int jj(j);
 				int kk(k);
 				size_t q = ((size_t)ii * nyc + (size_t)jj) * nzcp + (size_t)kk;
-				rcoarse[q] = V(oxf + i, oyf + j, ozf + k);
+				int ic = oxf + i, jc = oyf + j, kc = ozf + k;
+				if (from_basegrid)
+				{
+					ic = (ic % nxC + nxC) % nxC;
+					jc = (jc % nyC + nyC) % nyC;
+					kc = (kc % nzC + nzC) % nzC;
+				}
+				rcoarse[q] = V(ic, jc, kc);
 			}
 
 #pragma omp parallel for
@@ -413,6 +449,9 @@ void GenerateDensityHierarchy(config_file &cf, const cosmology::calculator* cc, 
 			coarse = fine;
 		}
 
+		//... with a single level (unigrid) the loop above never runs and 'top' is still allocated
+		if (nlevels == 1)
+			delete top;
 		delete coarse;
 	}
 
