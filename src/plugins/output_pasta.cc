@@ -21,6 +21,7 @@ Complies with Phase 1.4 of the Cosmological Galaxy Simulations Action Plan.
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -253,6 +254,10 @@ protected:
 		{
 			throw std::runtime_error("Error in pasta_output_plugin: cannot create parameter file " + std::string(filename));
 		}
+		// (the default of 6 significant digits truncates e.g. the cosmological parameters; 15 digits reproduce any
+		// value given in the config file with up to 15 significant digits exactly. The parameters are taken from the
+		// config file, not from the_sim_header, which holds them in single precision.)
+		ofs.precision(std::numeric_limits<double>::digits10);
 
 		ofs << "#======================================================================\n";
 		ofs << "# Pasta Cosmological Simulation Parameter File\n";
@@ -331,19 +336,19 @@ protected:
 			ofs << "eos/gamma = 1.666666666666667\n\n";
 		}
 
-		double omega_m = the_sim_header.omega_m;
-		double omega_b = the_sim_header.omega_b;
+		double omega_m = cf_.get_value<double>("cosmology", "Omega_m");
+		double omega_b = bhave_hydro ? cf_.get_value<double>("cosmology", "Omega_b") : 0.0;
 		double omega_cdm = bhave_hydro ? (omega_m - omega_b) : omega_m;
 
 		ofs << "[cosmology]\n";
 		ofs << "cosmology/comoving_coordinates = true\n";
-		ofs << "cosmology/hubble_constant_now  = " << the_sim_header.h0 << "\n";
+		ofs << "cosmology/hubble_constant_now  = " << cf_.get_value<double>("cosmology", "H0") * 0.01 << "\n";
 		ofs << "cosmology/omega_matter_now     = " << omega_m << "\n";
-		ofs << "cosmology/omega_lambda_now     = " << the_sim_header.omega_v << "\n";
+		ofs << "cosmology/omega_lambda_now     = " << cf_.get_value<double>("cosmology", "Omega_L") << "\n";
 		ofs << "cosmology/omega_radiation_now  = 0.0\n";
 		ofs << "cosmology/omega_baryon_now     = " << omega_b << "\n";
 		ofs << "cosmology/omega_cdm_now        = " << omega_cdm << "\n";
-		ofs << "cosmology/comoving_box_size    = " << the_sim_header.box_size << "\n";
+		ofs << "cosmology/comoving_box_size    = " << cf_.get_value<double>("setup", "boxlength") << "\n";
 		ofs << "cosmology/initial_redshift     = " << cf_.get_value<double>("setup", "zstart") << "\n";
 		ofs << "cosmology/final_redshift       = 0.0\n";
 		ofs << "cosmology/max_expansion_rate   = 0.01\n\n";
