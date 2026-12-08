@@ -40,6 +40,14 @@ class gamer2_output_plugin : public output_plugin
     std::string par_ic_;
     std::string um_ic_;
 
+    // directory of the mesh output file (output/filename) including the trailing '/', or "" for the current
+    // directory; the parameter files for GAMER are written there
+    std::string output_dir() const
+    {
+        size_t pos = um_ic_.find_last_of('/');
+        return (pos == std::string::npos) ? std::string() : um_ic_.substr(0, pos + 1);
+    }
+
     double boxlength_;
     double zstart_;
     double omegam_;
@@ -77,7 +85,8 @@ class gamer2_output_plugin : public output_plugin
                     }
 
         std::ofstream ofs_temp(fname, std::ios::binary | std::ios::trunc);
-        ofs_temp.write((char *)&vdata[0], vdata.size() * sizeof(real_t));
+        if (!vdata.empty()) // (a level can have no unrefined cells; &vdata[0] is invalid then)
+            ofs_temp.write((char *)&vdata[0], vdata.size() * sizeof(real_t));
 
         ofs_temp.flush();
         ofs_temp.close();
@@ -104,7 +113,8 @@ class gamer2_output_plugin : public output_plugin
                 }
 
         std::ofstream ofs_temp(fname, std::ios::binary | std::ios::trunc);
-        ofs_temp.write((char *)&vdata[0], vdata.size() * sizeof(real_t));
+        if (!vdata.empty()) // (a level can have no unrefined cells; &vdata[0] is invalid then)
+            ofs_temp.write((char *)&vdata[0], vdata.size() * sizeof(real_t));
 
         ofs_temp.flush();
         ofs_temp.close();
@@ -211,8 +221,8 @@ class gamer2_output_plugin : public output_plugin
         ofs_um.flush();
         ofs_um.close();
 
-        music::ilog.Print("GAMER-2 plugin: writing recommended parameters for this initial condition in Input__Parameter_MUSIC_IC");
-        std::string fname = "Input__Parameter_MUSIC_IC";
+        std::string fname = output_dir() + "Input__Parameter_MUSIC_IC";
+        music::ilog.Print("GAMER-2 plugin: writing recommended parameters for this initial condition in %s", fname.c_str());
         std::ofstream ofs(fname, std::ios::trunc);
         ofs << "# Recommended parameters\n";
         ofs << "\n# simulation scale\n";
@@ -366,8 +376,8 @@ class gamer2_output_plugin : public output_plugin
         }
 
         /* write refinement mask */
-        music::ilog.Print("GAMER-2 plugin: writing refinement mask Input__UM_IC_RefineRegion");
-        std::string fname = "Input__UM_IC_RefineRegion";
+        std::string fname = output_dir() + "Input__UM_IC_RefineRegion";
+        music::ilog.Print("GAMER-2 plugin: writing refinement mask %s", fname.c_str());
         std::ofstream ofs(fname, std::ios::trunc);
         ofs << "# RefineRegion\n";
         ofs << "# Offset describes the shift of a refinement grid with respect to its coarser parent grid in number of patches\n";
@@ -415,13 +425,16 @@ class gamer2_output_plugin : public output_plugin
             /* uniform particle mass for each level */
             double dx   = boxlength_ / (double)(1 << ilevel);
             double dx3  = dx * dx * dx;
-            double rhom = 2.77519737e11; // h-1 M_o / (h-1 Mpc)**3
             real_t cmass;
 
+            // The GAMER mass unit is the mean matter density times the length unit (1 Mpc/h) cubed (gamer_unit_mass_, see
+            // constructor), so a particle standing for a cell of dx^3 (Mpc/h)^3 has the mass omega/omega_m * dx^3 in
+            // code units, consistent with the gas density omega_b/omega_m * (1+delta). (MUSIC's rho_crit = 2.77519737e11
+            // h^2 M_sol/Mpc^3 combined with GAMER's constants gave masses 9e-5 too low.)
             if (bbaryons_)
-                cmass = (omegam_ - omegab_) * rhom * dx3 * music_unit_mass_ / gamer_unit_mass_;
+                cmass = (omegam_ - omegab_) / omegam_ * dx3;
             else
-                cmass = omegam_ * rhom * dx3 * music_unit_mass_ / gamer_unit_mass_;
+                cmass = dx3;
 
             std::string temp_fname = "___ic_temp_" + std::to_string(1000 * id_dm_mass + ilevel) + ".bin";
 
@@ -467,7 +480,8 @@ class gamer2_output_plugin : public output_plugin
             std::string temp_fname = "___ic_temp_" + std::to_string(1000 * id_dm_pos + 100 * coord + ilevel) + ".bin";
 
             std::ofstream ofs_temp(temp_fname, std::ios::binary | std::ios::trunc);
-            ofs_temp.write((char *)&vdata[0], vdata.size() * sizeof(real_t));
+            if (!vdata.empty()) // (a level can have no unrefined cells; &vdata[0] is invalid then)
+                ofs_temp.write((char *)&vdata[0], vdata.size() * sizeof(real_t));
 
             ofs_temp.flush();
             ofs_temp.close();
