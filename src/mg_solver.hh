@@ -19,6 +19,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <limits>
 
 #include <mg_operators.hh>
 #include <mg_interp.hh>
@@ -171,19 +172,16 @@ void solver<S, I, O>::SOR(real_t h, MeshvarBnd<real_t> *u, const MeshvarBnd<real
 			// alpha = 2 / (1 + 4 * atan(1.0) / double(u->size(0)))-1.0, //.. ideal alpha
 			ialpha = 1.0 - alpha;
 
-#pragma omp parallel for
-	for (int ix = 0; ix < nx; ++ix)
-		for (int iy = 0; iy < ny; ++iy)
-			for (int iz = 0; iz < nz; ++iz)
-				if ((ix + iy + iz) % 2 == 0)
-					(*u)(ix, iy, iz) = ialpha * uold(ix, iy, iz) + alpha * (m_scheme.rhs(uold, ix, iy, iz) + h2 * (*f)(ix, iy, iz)) * c0;
+	// multi-colour ordering, valid for the full reach of the stencil (see GaussSeidel)
+	const int ncolor = scheme::reach + 1;
 
-#pragma omp parallel for
-	for (int ix = 0; ix < nx; ++ix)
-		for (int iy = 0; iy < ny; ++iy)
-			for (int iz = 0; iz < nz; ++iz)
-				if ((ix + iy + iz) % 2 != 0)
-					(*u)(ix, iy, iz) = ialpha * uold(ix, iy, iz) + alpha * (m_scheme.rhs(*u, ix, iy, iz) + h2 * (*f)(ix, iy, iz)) * c0;
+	for (int color = 0; color < ncolor; ++color)
+#pragma omp parallel for collapse(3)
+		for (int ix = 0; ix < nx; ++ix)
+			for (int iy = 0; iy < ny; ++iy)
+				for (int iz = 0; iz < nz; ++iz)
+					if ((ix + iy + iz) % ncolor == color)
+						(*u)(ix, iy, iz) = ialpha * uold(ix, iy, iz) + alpha * (m_scheme.rhs(*u, ix, iy, iz) + h2 * (*f)(ix, iy, iz)) * c0;
 }
 
 template <class S, class I, class O>
@@ -198,12 +196,18 @@ void solver<S, I, O>::GaussSeidel(real_t h, MeshvarBnd<real_t> *u, const Meshvar
 			c0 = -1.0 / m_scheme.ccoeff(),
 			h2 = h * h;
 
-	for (int color = 0; color < 2; ++color)
+	// A cell reads the cells at distance <= reach along each axis (7P: 1, 13P: 2, 19P: 3).
+	// With (reach+1) colours, no two cells of the same colour are within reach of each other
+	// along an axis, so the cells updated in one colour pass never read each other (no data
+	// race, result independent of the number of threads). For reach=1 this is red-black.
+	const int ncolor = scheme::reach + 1;
+
+	for (int color = 0; color < ncolor; ++color)
 		#pragma omp parallel for collapse(3)
 		for (int ix = 0; ix < nx; ++ix)
 			for (int iy = 0; iy < ny; ++iy)
 				for (int iz = 0; iz < nz; ++iz)
-					if ((ix + iy + iz) % 2 == color)
+					if ((ix + iy + iz) % ncolor == color)
 						(*u)(ix, iy, iz) = (m_scheme.rhs(*u, ix, iy, iz) + h2 * (*f)(ix, iy, iz)) * c0;
 }
 
@@ -412,11 +416,11 @@ double solver<S, I, O>::compute_error(const GridHierarchy<real_t> &uh, const Gri
 				nz = uh.get_grid(ilevel)->size(2);
 
 		double err = 0.0, mean_res = 0.0;
-		size_t count = 0;
+		size_t count = 0, nnonfinite = 0;
 
 		double h = 1.0 / (1ul << ilevel), h2 = h * h;
 
-		#pragma omp parallel for reduction(+ : err, count, mean_res) collapse(3)
+		#pragma omp parallel for reduction(+ : err, count, mean_res, nnonfinite) collapse(3)
 		for (int ix = 0; ix < nx; ++ix)
 			for (int iy = 0; iy < ny; ++iy)
 				for (int iz = 0; iz < nz; ++iz)
@@ -424,7 +428,10 @@ double solver<S, I, O>::compute_error(const GridHierarchy<real_t> &uh, const Gri
 					double res = (double)m_scheme.apply(*uh.get_grid(ilevel), ix, iy, iz) + h2 * (double)((*fh.get_grid(ilevel))(ix, iy, iz));
 					double val = (*uh.get_grid(ilevel))(ix, iy, iz);
 
-					if (fabs(val) > 0.0)
+					//... NaN/inf would otherwise be skipped below and the error would look fine
+					if (!std::isfinite(res) || !std::isfinite(val))
+						++nnonfinite;
+					else if (fabs(val) > 0.0)
 					{
 						err += fabs(res / val);
 						mean_res += fabs(res);
@@ -440,9 +447,16 @@ double solver<S, I, O>::compute_error(const GridHierarchy<real_t> &uh, const Gri
 		if (verbose)
 			std::cout << "      Level " << std::setw(6) << ilevel << ",   Error = " << err << std::endl;
 
+		if (nnonfinite > 0)
+		{
+			music::elog.Print("[mg] level %3d: %zu cells with NaN or inf in the solution or residual", ilevel, nnonfinite);
+			err = std::numeric_limits<double>::quiet_NaN();
+		}
+
 		music::dlog.Print("[mg]      level %3d,  residual %g,  rel. error %g", ilevel, mean_res, err);
 
-		maxerr = std::max(maxerr, err);
+		if (std::isnan(err) || err > maxerr) // NaN must propagate (std::max would drop it)
+			maxerr = err;
 	}
 	return maxerr;
 }
@@ -525,6 +539,13 @@ double solver<S, I, O>::solve(GridHierarchy<real_t> &uh, double acc, double h, b
 		err = compute_error(*m_pu, *m_pf, fullverbose);
 		++niter;
 
+		//... a NaN/inf error would otherwise pass the convergence test below
+		if (!std::isfinite(err))
+		{
+			music::elog.Print("Multigrid Poisson solver: error is %g after %u V-cycles (NaN or inf in the source or solution).", err, niter);
+			throw std::runtime_error("Multigrid Poisson solver: non-finite error");
+		}
+
 		if (fullverbose)
 		{
 			music::ulog.Print("  multigrid iteration %3d, maximum RMS residual = %g", niter, err);
@@ -541,8 +562,11 @@ double solver<S, I, O>::solve(GridHierarchy<real_t> &uh, double acc, double h, b
 
 	if (err > acc)
 	{
-		std::cout << "Error : no convergence in Poisson solver" << std::endl;
-		music::elog.Print("No convergence in Poisson solver, final error: %g.", err);
+		std::cerr << " - WARNING: multigrid Poisson solver did not converge: final error " << err
+							<< " > requested accuracy " << acc << " after " << niter << " V-cycles." << std::endl;
+		music::wlog.Print("Multigrid Poisson solver did not converge: final error %g > requested accuracy %g after %u V-cycles.",
+											err, acc, niter);
+		music::wlog.Print("Continuing; the potential on the refinement levels is only accurate to this level.");
 	}
 	else if (verbose)
 	{
