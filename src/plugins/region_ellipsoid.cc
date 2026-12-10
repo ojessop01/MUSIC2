@@ -58,7 +58,8 @@ inline void Inverse_3x3(const double *data, double *m)
     m[8] = (data[0] * data[4] - data[1] * data[3]) * invdet;
 }
 
-void Inverse_4x4(double *mat)
+// returns the determinant of the input matrix (the inverse is meaningless if it is ~0)
+double Inverse_4x4(double *mat)
 {
     double tmp[12]; /* temp array for pairs */
     double src[16]; /* array of transpose source matrix */
@@ -141,12 +142,14 @@ void Inverse_4x4(double *mat)
     det = src[0] * dst[0] + src[1] * dst[1] + src[2] * dst[2] + src[3] * dst[3];
 
     /* calculate matrix inverse */
+    const double det_orig = det;
     det = 1 / det;
     for (int j = 0; j < 16; j++)
     {
         dst[j] *= det;
         mat[j] = dst[j];
     }
+    return det_orig;
 }
 
 /***** Minimum Volume Bounding Ellipsoid Implementation ******/
@@ -261,7 +264,13 @@ protected:
                     X[k] = temp;
                 }
 
-            Inverse_4x4(X);
+            double detX = Inverse_4x4(X);
+            if (!std::isfinite(detX) || std::fabs(detX) < 1e-14)
+            {
+                music::elog.Print("min_ellipsoid::compute: the region points are degenerate (collinear or coplanar), cannot compute a bounding ellipsoid (det=%g)", detX);
+                delete[] unew;
+                throw std::runtime_error("region=ellipsoid: degenerate point set (collinear or coplanar), no bounding ellipsoid exists");
+            }
 
             int imax = 0;
             double Mmax = -1e30;
@@ -295,7 +304,12 @@ protected:
         }
 
         if (count >= maxit)
-            music::elog.Print("No convergence in min_ellipsoid::compute: maximum number of iterations reached!");
+        {
+            // keep going: the ellipsoid after maxit iterations is usually still a good enclosing
+            // ellipsoid (only slightly larger than the minimal one), but make the problem visible
+            music::wlog.Print("WARNING: No convergence in min_ellipsoid::compute: maximum number of iterations (%d) reached, error is still %g > %g!\n"
+                              "         The region ellipsoid may be larger than the minimum bounding ellipsoid.", maxit, err, tol);
+        }
 
         delete[] unew;
     }
@@ -305,6 +319,11 @@ public:
         : N(N_), axes_computed(false), hold_point_data(true)
     {
         // --- initialize ---
+        if (N < 4)
+        {
+            music::elog.Print("region=ellipsoid needs at least 4 non-coplanar points to define a bounding ellipsoid, got %lld", (long long)N);
+            throw std::runtime_error("region=ellipsoid: too few points in region point file");
+        }
         music::ilog.Print("computing minimum bounding ellipsoid from %lld points", N);
 
         Q = new double[4 * N];
@@ -328,6 +347,11 @@ public:
             }
         }
         double L = 2.0 * std::min((pmax[0] - pmin[0]),std::min(pmax[1]-pmin[1],pmax[2]-pmin[2]));
+        if (!(L > 0.0))
+        {
+            music::elog.Print("region=ellipsoid: the region points have zero extent along at least one axis (degenerate point set)");
+            throw std::runtime_error("region=ellipsoid: degenerate point set (zero extent along an axis)");
+        }
         
         xcenter[0] = fmod(xcenter[0] / N + 1.0, 1.0);
         xcenter[1] = fmod(xcenter[1] / N + 1.0, 1.0);

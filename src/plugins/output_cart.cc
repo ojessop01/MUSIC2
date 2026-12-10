@@ -16,14 +16,15 @@
 
 #include "output.hh"
 
+// reverse the byte order of v (works for 4-byte and 8-byte types alike)
 template<typename T>
 inline T bytereorder(T v )
 {
 	T rval;
-	(reinterpret_cast<unsigned char*>(&rval))[3] = (reinterpret_cast<unsigned char*>(&v))[0];
-	(reinterpret_cast<unsigned char*>(&rval))[2] = (reinterpret_cast<unsigned char*>(&v))[1];
-	(reinterpret_cast<unsigned char*>(&rval))[1] = (reinterpret_cast<unsigned char*>(&v))[2];
-	(reinterpret_cast<unsigned char*>(&rval))[0] = (reinterpret_cast<unsigned char*>(&v))[3];
+	const unsigned char *src = reinterpret_cast<const unsigned char*>(&v);
+	unsigned char *dst = reinterpret_cast<unsigned char*>(&rval);
+	for( size_t i=0; i<sizeof(T); ++i )
+		dst[i] = src[sizeof(T)-1-i];
 	return rval;
 }
 
@@ -183,7 +184,7 @@ class cart_output_plugin : public output_plugin
 				this_header.EKIN = bytereorder( this_header.EKIN );
 				this_header.EKIN1 = bytereorder( this_header.EKIN1 );
 				this_header.EKIN2 = bytereorder( this_header.EKIN2 );
-				this_header.AEU0 = bytereorder( this_header.AEU0 );
+				this_header.AU0 = bytereorder( this_header.AU0 );
 				this_header.AEU0 = bytereorder( this_header.AEU0 );
 				this_header.NROWC = bytereorder( this_header.NROWC );
 				this_header.NGRIDC = bytereorder( this_header.NGRIDC );
@@ -200,6 +201,11 @@ class cart_output_plugin : public output_plugin
 					this_header.wpart[i] = bytereorder( this_header.wpart[i] );
 					this_header.lpart[i] = bytereorder( this_header.lpart[i] );
 				}
+				this_header.magic1 = bytereorder( this_header.magic1 );
+				this_header.DelDC = bytereorder( this_header.DelDC );
+				this_header.abox = bytereorder( this_header.abox );
+				this_header.Hbox = bytereorder( this_header.Hbox );
+				this_header.magic2 = bytereorder( this_header.magic2 );
 				for( int i=0; i<NFILL; ++i ) /* CCART fill is 75 long */
 				{
 					this_header.extras[i] = bytereorder( this_header.extras[i] );
@@ -218,7 +224,7 @@ class cart_output_plugin : public output_plugin
 			ofs.write( (char *)&this_header.EKIN,sizeof(this_header.EKIN));
 			ofs.write( (char *)&this_header.EKIN1,sizeof(this_header.EKIN1));
 			ofs.write( (char *)&this_header.EKIN2,sizeof(this_header.EKIN2));
-			ofs.write( (char *)&this_header.AEU0,sizeof(this_header.AEU0));
+			ofs.write( (char *)&this_header.AU0,sizeof(this_header.AU0));
 			ofs.write( (char *)&this_header.AEU0,sizeof(this_header.AEU0));
 			ofs.write( (char *)&this_header.NROWC,sizeof(this_header.NROWC));
 			ofs.write( (char *)&this_header.NGRIDC,sizeof(this_header.NGRIDC));
@@ -562,11 +568,12 @@ class cart_output_plugin : public output_plugin
 			// Set header
 			std::string thead;
 			thead=cf.get_value_safe<std::string>("output","header","ICs generated using MUSIC");
-			strcpy(header_.head,thead.c_str()); // text for the header; any easy way to add also the version?
-			std::string ws = " "; // Filling with blanks. Any better way?
-			for (int i=thead.size(); i<45;i++)
+			// text for the header (45 characters, blank padded, no terminating zero)
+			if( thead.size() > sizeof(header_.head) )
+				music::wlog.Print("CART : header text is longer than %d characters and will be truncated",(int)sizeof(header_.head));
+			for (size_t i=0; i<sizeof(header_.head); i++)
 			{
-				header_.head[i]=ws[0];
+				header_.head[i] = (i<thead.size())? thead[i] : ' ';
 			}
 			header_.aexpN = astart_;
 			header_.aexp0 = header_.aexpN;
@@ -579,7 +586,8 @@ class cart_output_plugin : public output_plugin
 			/* primordial gas state */
 			//	    const double npol  = (fabs(1.0-gamma_)>1e-7)? 1.0/(gamma_-1.) : 1.0;
 			//	    const double unitv = 1e5;
-			const double h2    = header_.hubble*header_.hubble*0.0001;
+			const double hubble = cf.get_value<double>("cosmology","H0")/100.; // h=H0/100 (header_.hubble is only set below)
+			const double h2    = hubble*hubble;
 			const double adec  = 1.0/(160.*pow(omegab_*h2/0.022,2.0/5.0));
 			const double Tcmb0 = 2.726;
 			const double Tini  = astart_<adec? Tcmb0/astart_ : Tcmb0/astart_/astart_*adec;
@@ -600,6 +608,11 @@ class cart_output_plugin : public output_plugin
 			for( int ilevel=levelmax; ilevel>=(int)levelmin; --ilevel )
 			{
 				header_.nspecies+=1;
+			}
+			if( header_.nspecies > 10 )
+			{
+				music::elog.Print("CART : the header can only describe 10 particle species (levels), but levelmax-levelmin+1 = %d",header_.nspecies);
+				throw std::runtime_error("CART output supports at most 10 refinement levels (levelmax-levelmin+1 <= 10)");
 			}
 
 			header_.Nseed = 0; // random number used ( 0 for MUSIC? or set the random number used in the lowest level?)
@@ -811,12 +824,8 @@ class cart_output_plugin : public output_plugin
 			// 	    // v_code = v_music * sqrt(aexpn) * Ng / {50*h*sqrt(Om0)}
 
 			//Jose says  	    // v_kms = v_music * boxh          [from gadget2 vfac ]  ....
-			double vfac ;
-			if(do_baryons_){
-				vfac =  ((header_.aexpN)*header_.NGRIDC) / (50.0*header_.hubble*sqrt(header_.Om0) );
-			}else{
-				vfac =  ((header_.aexpN)*header_.NGRIDC) / (50.0*header_.hubble*sqrt(header_.Om0) );
-			}
+			// same conversion as for the DM velocities (gas and DM velocities have the same units in MUSIC)
+			double vfac =  (header_.aexpN*header_.NGRIDC) / (50.0*sqrt(header_.Om0) );
 
 			char temp_fname[256];
 			snprintf( temp_fname, 256, "___ic_temp_%05d.bin", 100*id_gas_vel+coord );
