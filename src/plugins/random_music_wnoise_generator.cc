@@ -1,5 +1,8 @@
 
+#include <array>
 #include <complex>
+#include <cstdint>
+#include <set>
 
 #include <gsl/gsl_rng.h>
 #include <gsl/gsl_randist.h>
@@ -697,6 +700,24 @@ void music_wnoise_generator<T>::register_cube(int i, int j, int k)
 }
 
 template <typename T>
+long music_wnoise_generator<T>::first_cube_seed(long baseseed, unsigned res)
+{
+  if (!seed_hash_)
+    return baseseed;
+
+  //... 32 bit hash of seed and level (mt19937 uses only the low 32 bits of a seed),
+  //... using the SplitMix64 finaliser
+  int level = 0;
+  while ((1u << level) < res)
+    ++level;
+
+  uint64_t z = uint64_t(baseseed) + 0x9E3779B97F4A7C15ull * uint64_t(level + 1);
+  z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+  return long((z ^ (z >> 31)) & 0xffffffffull);
+}
+
+template <typename T>
 double music_wnoise_generator<T>::fill_cube(int i, int j, int k)
 {
 
@@ -707,7 +728,7 @@ double music_wnoise_generator<T>::fill_cube(int i, int j, int k)
   k = (k + ncubes_) % ncubes_;
 
   size_t icube = ((size_t)i * ncubes_ + (size_t)j) * ncubes_ + (size_t)k;
-  long cubeseed = baseseed_ + icube; //... each cube gets its unique seed
+  long cubeseed = first_cube_seed(baseseed_, res_) + icube; //... each cube gets its unique seed
 
   gsl_rng_set(RNG, cubeseed);
 
@@ -736,7 +757,7 @@ double music_wnoise_generator<T>::fill_cube(int i, int j, int k)
 
   gsl_rng_free(RNG);
 
-  return mean / (cubesize_ * cubesize_ * cubesize_);
+  return mean / ((size_t)cubesize_ * cubesize_ * cubesize_);
 }
 
 template <typename T>
@@ -825,6 +846,11 @@ double music_wnoise_generator<T>::fill_subvolume(int *i0, int *n)
 
   double mean = 0.0;
 
+  //... the range can wrap around the box and then contains a cube more than once:
+  //... fill each cube only once, filling it twice in the threaded loop below races
+  std::vector<std::array<int, 3>> cubes;
+  std::set<size_t> cubes_seen;
+
   for (int i = i0cube[0]; i < i0cube[0] + ncube[0]; ++i)
     for (int j = i0cube[1]; j < i0cube[1] + ncube[1]; ++j)
       for (int k = i0cube[2]; k < i0cube[2] + ncube[2]; ++k)
@@ -835,23 +861,19 @@ double music_wnoise_generator<T>::fill_subvolume(int *i0, int *n)
         jj = (jj + ncubes_) % ncubes_;
         kk = (kk + ncubes_) % ncubes_;
 
+        size_t icube = ((size_t)ii * ncubes_ + (size_t)jj) * ncubes_ + (size_t)kk;
+        if (!cubes_seen.insert(icube).second)
+          continue;
+
         register_cube(ii, jj, kk);
+        cubes.push_back({ii, jj, kk});
       }
 
   #pragma omp parallel for reduction(+ : mean)
-  for (int i = i0cube[0]; i < i0cube[0] + ncube[0]; ++i)
-    for (int j = i0cube[1]; j < i0cube[1] + ncube[1]; ++j)
-      for (int k = i0cube[2]; k < i0cube[2] + ncube[2]; ++k)
-      {
-        int ii(i), jj(j), kk(k);
+  for (long q = 0; q < (long)cubes.size(); ++q)
+    mean += fill_cube(cubes[q][0], cubes[q][1], cubes[q][2]);
 
-        ii = (ii + ncubes_) % ncubes_;
-        jj = (jj + ncubes_) % ncubes_;
-        kk = (kk + ncubes_) % ncubes_;
-
-        mean += fill_cube(ii, jj, kk);
-      }
-  return mean / (ncube[0] * ncube[1] * ncube[2]);
+  return mean / cubes.size();
 }
 
 template <typename T>
@@ -886,21 +908,7 @@ double music_wnoise_generator<T>::fill_all(void)
         sum += fill_cube(ii, jj, kk);
       }
 
-  //... subtract mean
-  #pragma omp parallel for reduction(+ : sum)
-  for (int i = 0; i < (int)ncubes_; ++i)
-    for (int j = 0; j < (int)ncubes_; ++j)
-      for (int k = 0; k < (int)ncubes_; ++k)
-      {
-        int ii(i), jj(j), kk(k);
-
-        ii = (ii + ncubes_) % ncubes_;
-        jj = (jj + ncubes_) % ncubes_;
-        kk = (kk + ncubes_) % ncubes_;
-        subtract_from_cube(ii, jj, kk, sum / (ncubes_ * ncubes_ * ncubes_));
-      }
-
-  return sum / (ncubes_ * ncubes_ * ncubes_);
+  return sum / ((size_t)ncubes_ * ncubes_ * ncubes_);
 }
 
 template <typename T>
